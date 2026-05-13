@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DemoStation.Client</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link href="css/Show.css" rel="stylesheet" />
+    <link href="css/InputData.css" rel="stylesheet" />
+    <link href="css/Login.css" rel="stylesheet" />
+    <link href="css/PrintInvoice.css" rel="stylesheet" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="DemoStation.Client.styles.css" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <script type="importmap"></script>
+</head>
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        حدث خطأ غير متوقع.
+        <a href="." class="reload">إعادة تحميل</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs2@0.0.2/qrcode.min.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/print.js"></script>
+    <script src="js/Export.js"></script>
+    <script src="js/JsBarcode.all.min.js"></script>
+</body>
+</html>

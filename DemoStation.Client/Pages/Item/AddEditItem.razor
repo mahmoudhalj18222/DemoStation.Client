@@ -1,0 +1,247 @@
+﻿@page "/items/add"
+@page "/items/edit/{Id:int}"
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-box"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة البضاعة</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@item" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- Card Number -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-id-card"></i> رقم البطاقة</label>
+                        <InputText @bind-Value="item.CardNumber" class="form-control-custom" placeholder="أدخل رقم البطاقة" />
+                        <ValidationMessage For="@(() => item.CardNumber)" />
+                    </div>
+
+                    <!-- Item Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-tag"></i> اسم البضاعة</label>
+                        <InputText @bind-Value="item.Name" class="form-control-custom" placeholder="أدخل اسم البضاعة" />
+                        <ValidationMessage For="@(() => item.Name)" />
+                    </div>
+
+                    <!-- Image Path -->
+                    <div class="form-group-custom full-width-group">
+                        <label><i class="fas fa-image"></i> مسار الصورة</label>
+                        <InputText @bind-Value="item.ImagePath" class="form-control-custom" placeholder="أدخل مسار الصورة (اختياري)" />
+                        <small class="form-text text-muted">يمكنك إدخال رابط الصورة أو المسار النسبي</small>
+                    </div>
+
+                    <!-- Image Preview (if image path exists) -->
+                    @if (!string.IsNullOrEmpty(item.ImagePath))
+                    {
+                        <div class="form-group-custom full-width-group">
+                            <label><i class="fas fa-eye"></i> معاينة الصورة</label>
+                            <div class="image-preview-custom">
+                                <img src="@item.ImagePath" alt="معاينة البضاعة" style="max-width: 200px; max-height: 200px; border-radius: 8px;" />
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                @if (IsEditMode)
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-key"></i> <strong>المعرف :</strong> <span>@item.Id</span></div>
+                        <div class="info-box-custom"><i class="fas fa-calendar-alt"></i> <strong>تاريخ الإنشاء:</strong> <span>@(item.CreatedDate.ToString("yyyy-MM-dd HH:mm"))</span></div>
+                        @if (item.Manifests != null && item.Manifests.Any())
+                        {
+                            <div class="info-box-custom"><i class="fas fa-link"></i> <strong>عدد المنافيست المرتبطة:</strong> <span>@item.Manifests.Count</span></div>
+                        }
+                    </div>
+                }
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث البضاعة" : "حفظ البضاعة")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* إضافة تنسيق معاينة الصورة */
+    .image-preview-custom {
+        padding: 1rem;
+        background: #f8f9fa;
+        border-radius: 8px;
+        text-align: center;
+        border: 1px solid #e9ecef;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected ItemServices ItemServices { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.Item item = new();
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+    private bool showValidation = false;
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل البضاعة" : "إضافة بضاعة جديدة";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        
+        if (IsEditMode)
+        {
+            await LoadItemForEdit();
+        }
+        else
+        {
+            InitializeNewItem();
+        }
+        
+        isLoading = false;
+    }
+
+    private async Task LoadItemForEdit()
+    {
+        try
+        {
+            var loadedItem = await ItemServices.GetItemsByIdAsync(Id);
+            if (loadedItem != null)
+            {
+                item = loadedItem;
+            }
+            else
+            {
+                validationErrors.Add("لم يتم العثور على البضاعة المطلوبة");
+                Navigation.NavigateTo("/items");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات: {ex.Message}");
+        }
+    }
+
+    private void InitializeNewItem()
+    {
+        item = new Core.Item
+        {
+            CardNumber = string.Empty,
+            Name = string.Empty,
+            ImagePath = string.Empty
+        };
+    }
+
+    private async Task HandleSubmit()
+    {
+        showValidation = true;
+        validationErrors.Clear();
+
+        // Manual validation
+        if (string.IsNullOrWhiteSpace(item.CardNumber))
+        {
+            validationErrors.Add("رقم البطاقة مطلوب");
+        }
+        
+        if (string.IsNullOrWhiteSpace(item.Name))
+        {
+            validationErrors.Add("اسم البضاعة مطلوب");
+        }
+
+        if (validationErrors.Any())
+        {
+            return;
+        }
+
+        isLoading = true;
+        
+        try
+        {
+            Core.Item? savedItem;
+            
+            if (IsEditMode)
+            {
+                savedItem = await ItemServices.UpdateItemAsync(item);
+                if (savedItem != null)
+                {
+                    Navigation.NavigateTo("/items");
+                }
+                else
+                {
+                    validationErrors.Add("فشل تحديث البضاعة. يرجى المحاولة مرة أخرى.");
+                }
+            }
+            else
+            {
+                savedItem = await ItemServices.AddItemAsync(item);
+                if (savedItem != null)
+                {
+                    // بعد الحفظ ينتقل مباشرة لصفحة عرض البيانات
+                    Navigation.NavigateTo("/items");
+                }
+                else
+                {
+                    validationErrors.Add("فشل حفظ البضاعة. يرجى المحاولة مرة أخرى.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/items");
+    }
+}

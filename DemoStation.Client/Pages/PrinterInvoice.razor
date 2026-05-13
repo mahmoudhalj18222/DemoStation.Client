@@ -1,0 +1,501 @@
+﻿@page "/invoices/printer/{Id:int}"
+@using DemoStation.Core
+@using System.Globalization
+@implements IDisposable
+@inject Service.InvoicesService InvoicesService
+@inject Service.GasStationsService GasStationsService
+@inject Service.PriceFuelService PriceFuelService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+
+<div class="invoice-page-container no-print">
+    @if (isLoading)
+    {
+        <div class="status-card">
+            <div class="spinner-border text-success" role="status"></div>
+            <p>جاري تحميل الإيصال...</p>
+        </div>
+    }
+    else if (invoice == null)
+    {
+        <div class="status-card">
+            <h4>⚠️ عذراً، لم يتم العثور على الفاتورة</h4>
+            <button class="btn btn-primary mt-3" @onclick="GoToInvoices">العودة للفواتير</button>
+        </div>
+    }
+    else
+    {
+        <!-- معاينة الفاتورة في الصفحة (احترافية) -->
+        <div class="invoice-preview-card" id="invoiceToPrint">
+            <div class="invoice-header">
+                <div class="header-flex">
+                    <div class="logo-side">
+                        <img src="/images/syria-logo.png" alt="Syria Logo" class="syria-logo" />
+                    </div>
+                    <div class="title-side">
+                        <h3>الجمهورية العربية السورية</h3>
+                        <p>مديرية الجمارك العامة</p>
+                        <h4 class="doc-title">إيصال فاتورة وقود</h4>
+                    </div>
+                    <div class="qr-side">
+                        <div id="qrcode-small"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="invoice-body">
+                <div class="info-grid">
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">رقم الفاتورة:</span>
+                            <span class="value">#@FormatInvoiceNumber(invoice)</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">التاريخ:</span>
+                            <span class="value">@invoice.CreatedAt.ToString("yyyy-MM-dd")</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">الزبون:</span>
+                            <span class="value">@invoice.CustomerName</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">اللوحة:</span>
+                            <span class="value">@invoice.number_counter</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">المحطة:</span>
+                            <span class="value">@stationName</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">الوقود:</span>
+                            <span class="value">@PRICE_Fule</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">سعر اللتر:</span>
+                            <span class="value">@pricePerLiter.ToString("N2") دولار</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">الكمية:</span>
+                            <span class="value">@(invoice.FuelLiters?.ToString("N2") ?? "-") لتر</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">الوقت:</span>
+                            <span class="value">@invoice.CreatedAt.ToString("hh:mm tt")</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="total-banner">
+                    <span class="total-label">إجمالي الفاتورة:</span>
+                    <span class="total-value">@invoice.Amount.ToString("N2") دولار امريكي</span>
+                </div>
+                <div style="margin-top:6px; color:#6b7280; font-size:0.95rem;">
+                    @TafqeetArabic(invoice.Amount)
+                </div>
+            </div>
+
+            <div class="invoice-footer">
+                <p>هذا الإيصال يعتبر مستنداً رسمياً</p>
+            </div>
+        </div>
+
+        <!-- تصميم الطابعة الحرارية 80mm لـ XP-80II Plus -->
+        <div id="thermalPrint" style="display: none;">
+            <div class="thermal-invoice-xp80">
+                <div style="text-align: center; padding: 4px 0;">
+                    <div style="font-size: 16px; font-weight: bold;">الجمهورية العربية السورية</div>
+                    <div style="font-size: 12px; margin-top: 2px;">مديرية الجمارك العامة</div>
+                    <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">إيصال فاتورة وقود</div>
+                    <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+                </div>
+                
+                <div style="text-align: center; margin: 5px 0;">
+                    <div id="thermal-qrcode" style="display: flex; justify-content: center;"></div>
+                </div>
+                
+                <div style="font-size: 12px; text-align: right; line-height: 1.5; margin: 5px 0;">
+                    <div><strong>رقم الفاتورة:</strong> #@FormatInvoiceNumber(invoice)</div>
+                    <div><strong>التاريخ:</strong> @invoice.CreatedAt.ToString("yyyy-MM-dd")</div>
+                    <div><strong>الوقت:</strong> @invoice.CreatedAt.ToString("hh:mm tt")</div>
+                    <div><strong>الزبون:</strong> @invoice.CustomerName</div>
+                    <div><strong>اللوحة:</strong> @invoice.number_counter</div>
+                    <div><strong>المحطة:</strong> @stationName</div>
+                    <div><strong>الوقود:</strong> @PRICE_Fule</div>
+                    <div><strong>سعر اللتر:</strong> @pricePerLiter.ToString("N2") دولار</div>
+                    <div><strong>الكمية:</strong> @(invoice.FuelLiters?.ToString("N2") ?? "-") لتر</div>
+                </div>
+                
+                <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+                
+                <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: bold; margin: 6px 0;">
+                    <span>الإجمالي</span>
+                    <span>@invoice.Amount.ToString("N2") دولار</span>
+                </div>
+                
+                <div style="font-size: 11px; text-align: center; margin: 4px 0;">
+                    @TafqeetArabic(invoice.Amount)
+                </div>
+                
+                <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+                
+                <div style="font-size: 10px; text-align: center;">
+                    <div>@invoice.UniqueCode</div>
+                    <div style="margin-top: 5px;">هذا الإيصال يعتبر مستنداً رسمياً</div>
+                </div>
+                
+                <!-- خط لقص الورق -->
+                <div style="text-align: center; margin-top: 8px; font-size: 8px;">
+                    -------- قم بقص الورق هنا --------
+                </div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <button class="btn-action btn-print" @onclick="PrintReceipt">
+                <span>🖨️ طباعة عادية (A4)</span>
+            </button>
+            <button class="btn-action btn-print" style="background:#0f766e;" @onclick="PrintThermalXP80">
+                <span>🧾 طباعة XP-80 حرارية</span>
+            </button>
+            <button class="btn-action btn-back" @onclick="GoToInvoices">
+                <span>📋 العودة للفواتير</span>
+            </button>
+        </div>
+    }
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs2@0.0.2/qrcode.min.js"></script>
+
+<script>
+    window.createSmallQRCode = (text) => {
+        try {
+            const container = document.getElementById('qrcode-small');
+            if (!container) {
+                console.error("Container not found");
+                return false;
+            }
+            
+            container.innerHTML = '';
+            
+            new QRCode(container, {
+                text: text,
+                width: 70,
+                height: 70,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            
+            console.log("Small QR Code created successfully");
+            return true;
+        } catch (error) {
+            console.error("Error creating QR Code:", error);
+            return false;
+        }
+    };
+
+    window.createThermalQRCode = (text) => {
+        try {
+            const container = document.getElementById('thermal-qrcode');
+            if (!container) {
+                console.error("Thermal container not found");
+                return false;
+            }
+            
+            container.innerHTML = '';
+            
+            new QRCode(container, {
+                text: text,
+                width: 70,
+                height: 70,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            
+            console.log("Thermal QR Code created successfully");
+            return true;
+        } catch (error) {
+            console.error("Error creating thermal QR Code:", error);
+            return false;
+        }
+    };
+    
+    window.printThermalXP80 = (uniqueCode) => {
+        const thermalContent = document.getElementById('thermalPrint').innerHTML;
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            alert("الرجاء السماح للنوافذ المنبثقة");
+            return;
+        }
+        
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="utf-8" />
+                <title>طباعة فاتورة وقود</title>
+                <style>
+                    * {
+                        margin: 0;
+                        padding: 0;
+                        box-sizing: border-box;
+                    }
+                    body {
+                        font-family: 'Courier New', 'Tahoma', monospace;
+                        width: 80mm;
+                        margin: 0 auto;
+                        padding: 2mm;
+                        background: white;
+                        direction: rtl;
+                    }
+                    .thermal-invoice-xp80 {
+                        width: 100%;
+                        direction: rtl;
+                    }
+                    @@page {
+                        size: 80mm auto;
+                        margin: 0mm;
+                    }
+                    @@media print {
+                        body {
+                            margin: 0;
+                            padding: 0;
+                        }
+                    }
+                </style>
+                <script src="https://cdn.jsdelivr.net/npm/qrcodejs2@0.0.2/qrcode.min.js"><\/script>
+            </head>
+            <body>
+                ${thermalContent}
+                <script>
+                    window.onload = () => {
+                        try {
+                            const container = document.getElementById('thermal-qrcode');
+                            const text = uniqueCode;
+                            if (container && text && window.QRCode) {
+                                container.innerHTML = '';
+                                new QRCode(container, {
+                                    text: text,
+                                    width: 70,
+                                    height: 70,
+                                    colorDark: "#000000",
+                                    colorLight: "#ffffff",
+                                    correctLevel: QRCode.CorrectLevel.H
+                                });
+                            }
+                        } catch(e) { 
+                            console.error("QR Error:", e); 
+                        }
+                        window.print();
+                        window.onafterprint = () => window.close();
+                    };
+                <\/script>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+    };
+    
+   
+</script>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Core.Invoices? invoice;
+    private string stationName = string.Empty;
+    private string PRICE_Fule = string.Empty;
+    private decimal pricePerLiter = 0m;
+    private bool isLoading = true;
+    private bool qrCreated = false;
+    private bool thermalQrCreated = false;
+
+    protected override async Task OnInitializedAsync() => await LoadReceipt();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!qrCreated && invoice != null && !string.IsNullOrEmpty(invoice.UniqueCode))
+        {
+            await Task.Delay(300);
+            await JS.InvokeVoidAsync("createSmallQRCode", invoice.UniqueCode);
+            qrCreated = true;
+        }
+
+        if (!thermalQrCreated && invoice != null && !string.IsNullOrEmpty(invoice.UniqueCode))
+        {
+            await Task.Delay(350);
+            await JS.InvokeVoidAsync("createThermalQRCode", invoice.UniqueCode);
+            thermalQrCreated = true;
+        }
+    }
+
+    private async Task LoadReceipt()
+    {
+        try
+        {
+            isLoading = true;
+            invoice = await InvoicesService.GetInvoiceByIdAsync(Id);
+            if (invoice != null && invoice.StationId > 0)
+            {
+                var station = await GasStationsService.GetGasStationByIdAsync(invoice.StationId);
+                stationName = station?.Name ?? "محطة غير معروفة";
+            }
+            if (invoice != null && invoice.PriceFuelID > 0)
+            {
+                var fuel = await PriceFuelService.GetPriceFuleByIdAsync(invoice.PriceFuelID);
+                PRICE_Fule = fuel?.TypeFule ?? "نوع وقود غير معروف";
+                pricePerLiter = fuel?.PricePerLiter ?? 0m;
+            }
+        }
+        catch (Exception ex) 
+        { 
+            Console.WriteLine($"Error: {ex.Message}"); 
+        }
+        finally 
+        { 
+            isLoading = false; 
+        }
+    }
+
+    private void GoToInvoices() => Navigation.NavigateTo("/invoices");
+
+    private async Task PrintReceipt()
+    {
+        await JS.InvokeVoidAsync("printElement", "invoiceToPrint");
+    }
+
+    private async Task PrintThermalXP80()
+    {
+        await JS.InvokeVoidAsync("printThermalXP80", invoice?.UniqueCode ?? "");
+    }
+
+    private static string FormatInvoiceNumber(Core.Invoices inv)
+    {
+        var year = inv.CreatedAt.Year;
+        return $"{year}-{inv.number_invoice:D6}";
+    }
+
+    private static string TafqeetArabic(decimal amount)
+    {
+        if (amount <= 0)
+            return "فقط صفر دولار أمريكي لا غير";
+
+        amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+
+        var integerPart = (long)Math.Floor(amount);
+        var cents = (int)Math.Round((amount - integerPart) * 100m, 0, MidpointRounding.AwayFromZero);
+        if (cents == 100)
+        {
+            integerPart += 1;
+            cents = 0;
+        }
+
+        var words = NumberToArabicWords(integerPart);
+        if (string.IsNullOrWhiteSpace(words))
+            words = "صفر";
+
+        if (cents <= 0)
+            return $"فقط {words} دولار أمريكي لا غير";
+
+        var centsWords = NumberToArabicWords(cents);
+        return $"فقط {words} دولار أمريكي و {centsWords} سنت لا غير";
+    }
+
+    private static string NumberToArabicWords(long number)
+    {
+        if (number == 0) return "صفر";
+        if (number < 0) return "سالب " + NumberToArabicWords(Math.Abs(number));
+
+        string[] ones =
+        {
+            "", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة",
+            "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"
+        };
+
+        string[] tens =
+        {
+            "", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"
+        };
+
+        string[] hundreds =
+        {
+            "", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"
+        };
+
+        static string JoinWithAnd(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left)) return right;
+            if (string.IsNullOrWhiteSpace(right)) return left;
+            return $"{left} و {right}";
+        }
+
+        string TwoDigits(int n)
+        {
+            if (n == 0) return "";
+            if (n < 20) return ones[n];
+            var u = n % 10;
+            var t = n / 10;
+            if (u == 0) return tens[t];
+            return $"{ones[u]} و {tens[t]}";
+        }
+
+        string ThreeDigits(int n)
+        {
+            if (n == 0) return "";
+            var h = n / 100;
+            var r = n % 100;
+            var hText = h > 0 ? hundreds[h] : "";
+            var rText = TwoDigits(r);
+            return JoinWithAnd(hText, rText);
+        }
+
+        string Scale(long n, long divisor, string singular, string dual, string plural, string pluralAlt = "")
+        {
+            var q = (int)(n / divisor);
+            var r = n % divisor;
+            if (q == 0) return "";
+
+            string qText;
+            if (q == 1) qText = singular;
+            else if (q == 2) qText = dual;
+            else if (q >= 3 && q <= 10) qText = $"{NumberToArabicWords(q)} {plural}";
+            else qText = $"{NumberToArabicWords(q)} {(string.IsNullOrWhiteSpace(pluralAlt) ? singular : pluralAlt)}";
+
+            var rText = NumberToArabicWords(r);
+            return JoinWithAnd(qText, rText);
+        }
+
+        if (number < 100) return TwoDigits((int)number);
+        if (number < 1000) return ThreeDigits((int)number);
+        if (number < 1_000_000)
+        {
+            var thousands = (int)(number / 1000);
+            var remainder = (int)(number % 1000);
+            string thousandsText;
+            if (thousands == 1) thousandsText = "ألف";
+            else if (thousands == 2) thousandsText = "ألفان";
+            else if (thousands >= 3 && thousands <= 10) thousandsText = $"{NumberToArabicWords(thousands)} آلاف";
+            else thousandsText = $"{NumberToArabicWords(thousands)} ألف";
+
+            var remText = ThreeDigits(remainder);
+            return JoinWithAnd(thousandsText, remText);
+        }
+        if (number < 1_000_000_000)
+            return Scale(number, 1_000_000, "مليون", "مليونان", "ملايين", "مليون");
+        if (number < 1_000_000_000_000)
+            return Scale(number, 1_000_000_000, "مليار", "ملياران", "مليارات", "مليار");
+
+        return Scale(number, 1_000_000_000_000, "تريليون", "تريليونان", "تريليونات", "تريليون");
+    }
+
+    public void Dispose() { }
+}

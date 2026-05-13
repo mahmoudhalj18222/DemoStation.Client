@@ -1,0 +1,31 @@
+﻿@using DemoStation.Client.Shared
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <NotAuthorized>
+                    @{
+                        // إذا كان المستخدم غير مسجل الدخول، حوله إلى صفحة تسجيل الدخول
+                        if (!context.User.Identity!.IsAuthenticated)
+                        {
+                            <RedirectToLogin />
+                        }
+                        else
+                        {
+                            <p role="alert">عذراً، ليس لديك صلاحية للوصول إلى هذه الصفحة.</p>
+                        }
+                    }
+                </NotAuthorized>
+                <Authorizing>
+                    <p>جاري التحميل...</p>
+                </Authorizing>
+            </AuthorizeRouteView>
+        </Found>
+        <NotFound>
+            <PageTitle>غير موجود</PageTitle>
+            <LayoutView Layout="@typeof(MainLayout)">
+                <p role="alert">عذراً، لا يوجد شيء في هذا العنوان.</p>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

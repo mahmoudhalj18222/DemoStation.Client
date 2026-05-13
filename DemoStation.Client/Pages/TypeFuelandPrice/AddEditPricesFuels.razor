@@ -1,0 +1,266 @@
+﻿@page "/pricefuels/add"
+@page "/pricefuels/edit/{Id:int}"
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-dollar-sign"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة أسعار الوقود</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@priceFuel" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- Fuel Type -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-oil-can"></i> نوع الوقود <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="priceFuel.TypeFule" class="form-control-custom" placeholder="مثال: بنزين 95, ديزل, كاز" />
+                        <ValidationMessage For="@(() => priceFuel.TypeFule)" />
+                    </div>
+
+                    <!-- Price Per Liter - Modified to handle decimal numbers -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-money-bill-wave"></i> السعر لكل لتر <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="pricePerLiterText"
+                                   @oninput="OnPricePerLiterChanged"
+                                   class="form-control-custom"
+                                   placeholder="مثال: 1.25" />
+                        <ValidationMessage For="@(() => priceFuel.PricePerLiter)" />
+                        <small class="form-text text-muted">أدخل السعر بالدولار (استخدم نقطة . للفاصلة العشرية)</small>
+                    </div>
+                </div>
+
+                @if (IsEditMode)
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-key"></i> <strong>المعرف :</strong> <span>@priceFuel.Id</span></div>
+                    </div>
+                }
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث السعر" : "حفظ السعر")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* تنسيق إضافي لتحسين عرض الحقول */
+    .form-group-custom .form-text {
+        display: block;
+        margin-top: 0.25rem;
+        font-size: 0.875rem;
+        color: #6c757d;
+    }
+    
+    .text-danger {
+        color: #dc3545;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected PriceFuelService PriceFuelService { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.PriceFule priceFuel = new();
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+    private string pricePerLiterText = "";
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل سعر الوقود" : "إضافة سعر وقود جديد";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        
+        if (IsEditMode)
+        {
+            await LoadPriceFuelForEdit();
+        }
+        else
+        {
+            InitializeNewPriceFuel();
+        }
+        
+        isLoading = false;
+    }
+
+    private async Task LoadPriceFuelForEdit()
+    {
+        try
+        {
+            var fuels = await PriceFuelService.GetPriceFules();
+            var loadedFuel = fuels?.FirstOrDefault(f => f.Id == Id);
+            
+            if (loadedFuel != null)
+            {
+                priceFuel = loadedFuel;
+                // تحويل الرقم إلى نص مع نقطة عشرية
+                pricePerLiterText = priceFuel.PricePerLiter.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                validationErrors.Add("لم يتم العثور على السعر المطلوب");
+                Navigation.NavigateTo("/pricefuels");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات: {ex.Message}");
+        }
+    }
+
+    private void InitializeNewPriceFuel()
+    {
+        priceFuel = new Core.PriceFule
+        {
+            TypeFule = string.Empty,
+            PricePerLiter = 0
+        };
+        pricePerLiterText = "";
+    }
+
+    private void OnPricePerLiterChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            // استبدال الفاصلة بنقطة للتوافق مع الثقافة الإنجليزية
+            value = value.Replace(',', '.');
+            
+            // محاولة تحويل الرقم
+            if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal result))
+            {
+                priceFuel.PricePerLiter = Math.Round(result, 2);
+                pricePerLiterText = priceFuel.PricePerLiter.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                // إذا كان المدخل غير صحيح
+                priceFuel.PricePerLiter = 0;
+                pricePerLiterText = value;
+            }
+        }
+        else
+        {
+            priceFuel.PricePerLiter = 0;
+            pricePerLiterText = "";
+        }
+        
+        // Force validation update
+        StateHasChanged();
+    }
+
+    private async Task HandleSubmit()
+    {
+        validationErrors.Clear();
+
+        // Manual validation
+        if (string.IsNullOrWhiteSpace(priceFuel.TypeFule))
+        {
+            validationErrors.Add("نوع الوقود مطلوب");
+        }
+        
+        if (priceFuel.PricePerLiter <= 0)
+        {
+            validationErrors.Add("السعر لكل لتر يجب أن يكون أكبر من صفر");
+        }
+
+        if (validationErrors.Any())
+        {
+            return;
+        }
+
+        isLoading = true;
+        
+        try
+        {
+            Core.PriceFule? savedFuel;
+            
+            if (IsEditMode)
+            {
+                savedFuel = await PriceFuelService.UpdatePriceFuleAsync(priceFuel);
+                if (savedFuel != null)
+                {
+                    Navigation.NavigateTo("/pricefuels");
+                }
+                else
+                {
+                    validationErrors.Add("فشل تحديث السعر. يرجى المحاولة مرة أخرى.");
+                }
+            }
+            else
+            {
+                savedFuel = await PriceFuelService.CreatePriceFuleAsync(priceFuel);
+                if (savedFuel != null)
+                {
+                    Navigation.NavigateTo("/pricefuels");
+                }
+                else
+                {
+                    validationErrors.Add("فشل حفظ السعر. يرجى المحاولة مرة أخرى.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/pricefuels");
+    }
+}

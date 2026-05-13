@@ -1,0 +1,188 @@
+﻿@page "/manifests"
+@using DemoStation.Core
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,UserKashef")]
+@inject Service.ManifestService ManifestService
+@inject Service.WorkshopService WorkshopService
+@inject Service.RepresentativeService RepresentativeService
+@inject Service.ItemServices ItemServices
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>📄 بيانات المنافيست</h3>
+        </div>
+
+        <!-- قسم الفلترة -->
+        <div class="filter-section">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>من تاريخ:</label>
+                    <input type="date" class="form-control" @bind="startDate" @bind:event="oninput" />
+                </div>
+                <div class="filter-group">
+                    <label>إلى تاريخ:</label>
+                    <input type="date" class="form-control" @bind="endDate" @bind:event="oninput" />
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-filter" @onclick="LoadManifestsByDate">
+                        📅 فلترة
+                    </button>
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-today" @onclick="LoadTodayManifests">
+                        📆 بيانات اليوم
+                    </button>
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-export" @onclick="ExportToExcel">
+                        📊 تصدير Excel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- قسم البحث -->
+        <div class="search-section">
+            <div class="search-input-wrapper">
+                <input type="text"
+                       class="form-control"
+                       placeholder="ابحث عن منافيست برقم البيان، رقم السيارة، أو رمز QR..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+            <button class="btn btn-search" @onclick="SearchManifests">
+                🔍 بحث
+            </button>
+            <a href="/manifests/add" class="btn btn-add">
+                ➕ إضافة منافيست جديد
+            </a>
+        </div>
+
+        @if (Manifests == null)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (Manifests.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد بيانات لعرضها</p>
+                <small class="text-muted">ابدأ بإضافة منافيست جديد</small>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>المعرف</th>
+                            <th>رمز QR</th>
+                            <th>الورشة</th>
+                            <th>المندوب</th>
+                            <th>البضاعة</th>
+                            <th>رقم البيان</th>
+                            <th>رقم السيارة</th>
+                            <th>السعر</th>
+                            <th>عدد Esail</th>
+                            <th>الحالة</th>
+                            <th>تاريخ الإنشاء</th>
+                            <th>نوع البيان</th>
+                            <th>ملاحظات</th>
+                            @if (isAdmin)
+                            {
+                                <th></th>
+                            }
+                            <th></th>
+                            @if (isAdmin)
+                            {
+                                <th></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var manifest in PaginatedManifests)
+                        {
+                            <tr>
+                                <td><strong>#@manifest.Id</strong></td>
+                                <td><code>@manifest.QrCode</code></td>
+                                <td>@GetWorkshopName(manifest.WorkshopId)</td>
+                                <td>@GetRepresentativeFullName(manifest.RepresentativeId)</td>
+                                <td>@GetItemName(manifest.ItemId)</td>
+                                <td>@manifest.StatementNumber</td>
+                                <td>@manifest.CarNumber</td>
+                                <td><strong>@manifest.Price.ToString("N0")</strong></td>
+                                <td>@manifest.NumberEsail</td>
+                                <td>
+                                    <span class="badge @GetStatusClass(manifest.StateManifest)">
+                                        @GetStatusText(manifest.StateManifest)
+                                    </span>
+                                </td>
+                                <td>@manifest.Ceratedate.ToString("yyyy-MM-dd")</td>
+                                <td>@GetStatementTypeText(manifest.StatementType)</td>
+                                <td>@(manifest.Notes ?? "-")</td>
+                                @if (isAdmin)
+                                {
+                                    <td>
+                                        <a href="/manifests/edit/@manifest.Id" class="btn btn-sm btn-edit">
+                                            ✏️ تعديل
+                                        </a>
+                                    </td>
+                                }
+                                <td>
+                                    <a href="/manifests/printer/@manifest.Id" class="btn btn-sm btn-print">
+                                        🖨️ طباعة
+                                    </a>
+                                </td>
+                                @if (isAdmin)
+                                {
+                                    <td>
+                                        <button class="btn btn-sm btn-delete" @onclick="() => DeleteManifest(manifest.Id)">
+                                            🗑️ حذف
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            @if (TotalPages > 1)
+            {
+                <div class="pagination-section">
+                    <button class="btn-pagination" disabled="@(CurrentPage == 1)" @onclick="() => GoToPage(1)">
+                        ⏮️ الأولى
+                    </button>
+                    <button class="btn-pagination" disabled="@(CurrentPage == 1)" @onclick="() => GoToPage(CurrentPage - 1)">
+                        ▶️ السابقة
+                    </button>
+                    
+                    <span class="page-info">
+                        الصفحة @CurrentPage من @TotalPages
+                    </span>
+                    
+                    <button class="btn-pagination" disabled="@(CurrentPage == TotalPages)" @onclick="() => GoToPage(CurrentPage + 1)">
+                        التالية ◀️
+                    </button>
+                    <button class="btn-pagination" disabled="@(CurrentPage == TotalPages)" @onclick="() => GoToPage(TotalPages)">
+                        الأخيرة ⏭️
+                    </button>
+                </div>
+            }
+            
+            <div class="total-count">
+                إجمالي عدد السجلات: @Manifests.Count
+            </div>
+        }
+    </div>
+</div>

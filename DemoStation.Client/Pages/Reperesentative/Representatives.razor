@@ -1,0 +1,141 @@
+﻿@page "/Representatives"
+@using DemoStation.Core
+@inject Service.RepresentativeService RepresentativeService
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>👥 بيانات المندوبين</h3>
+        </div>
+
+        <div class="search-section">
+            <div class="search-input-wrapper">
+                <input type="text"
+                       class="form-control"
+                       placeholder="ابحث عن مندوب بالاسم، رقم المندوب، أو المعرف..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+            <button class="btn btn-search" @onclick="SearchRepresentatives">
+                🔍 بحث
+            </button>
+            <a href="/representatives/add" class="btn btn-add">
+                ➕ إضافة مندوب جديد
+            </a>
+        </div>
+
+        @if (RepresentativesS == null)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (RepresentativesS.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد بيانات لعرضها</p>
+                <small class="text-muted">ابدأ بإضافة مندوب جديد</small>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>المعرف</th>
+                            <th>رقم المندوب</th>
+                            <th>الاسم الكامل</th>
+                            <th>اسم الأب</th>
+                            <th>الكنية</th>
+                            <th>اسم الأم</th>
+                            <th></th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                    <tbody>
+                        @foreach (var representative in RepresentativesS)
+                        {
+                            <tr>
+                                <td><strong>#@representative.Id</strong></td>
+                                <td><code>@representative.RepresentativeNumber</code></td>
+                                <td><strong>@GetFullName(representative)</strong></td>
+                                <td>@representative.FatherName</td>
+                                <td>@representative.LastName</td>
+                                <td>@representative.MotherName</td>
+                                <td>
+                                    <a href="/representatives/edit/@representative.Id" class="btn btn-sm btn-edit">
+                                        ✏️ تعديل
+                                    </a>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-delete" @onclick="() => DeleteRepresentative(representative.Id)">
+                                        🗑️ حذف
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Representative>? RepresentativesS;
+    private string searchTerm = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRepresentatives();
+    }
+
+    private async Task LoadRepresentatives()
+    {
+        RepresentativesS = await RepresentativeService.GetRepresentativesAsync();
+    }
+
+    private async Task SearchRepresentatives()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            await LoadRepresentatives();
+        }
+        else
+        {
+            RepresentativesS = await RepresentativeService.SearchRepresentativesAsync(searchTerm);
+        }
+    }
+
+    private async Task DeleteRepresentative(int id)
+    {
+        var confirmed = await js.InvokeAsync<bool>("confirm", "هل أنت متأكد من حذف هذا المندوب؟");
+        if (confirmed)
+        {
+            var result = await RepresentativeService.DeleteRepresentativeAsync(id);
+            if (result)
+            {
+                await LoadRepresentatives();
+                await js.InvokeVoidAsync("alert", "تم حذف المندوب بنجاح");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "حدث خطأ أثناء حذف المندوب");
+            }
+        }
+    }
+
+    private string GetFullName(Representative representative)
+    {
+        return $"{representative.FirstName} {representative.LastName}";
+    }
+
+    @inject IJSRuntime js
+}

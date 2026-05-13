@@ -1,0 +1,133 @@
+﻿@page "/pricefuels"
+@using DemoStation.Core
+@inject Service.PriceFuelService PriceFuelService
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>💰 أسعار الوقود</h3>
+        </div>
+
+        <div class="search-section">
+            <div class="search-input-wrapper">
+                <input type="text"
+                       class="form-control"
+                       placeholder="ابحث عن نوع وقود..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+            <button class="btn btn-search" @onclick="SearchPriceFuels">
+                🔍 بحث
+            </button>
+            <a href="/pricefuels/add" class="btn btn-add">
+                ➕ إضافة سعر جديد
+            </a>
+        </div>
+
+        @if (PriceFuels == null)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (PriceFuels.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد بيانات لعرضها</p>
+                <small class="text-muted">ابدأ بإضافة سعر وقود جديد</small>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>المعرف</th>
+                            <th>نوع الوقود</th>
+                            <th>السعر لكل لتر</th>
+                            <th></th>
+                            <th></th>
+                            </tr>
+                        </thead>
+                    <tbody>
+                        @foreach (var fuel in PriceFuels)
+                        {
+                            <tr>
+                                <td><strong>#@fuel.Id</strong></td>
+                                <td><strong>@fuel.TypeFule</strong></td>
+                                <td>
+                                    <strong class="text-success">@fuel.PricePerLiter.ToString("N2")</strong> <span class="text-muted">$/لتر</span>
+                                </td>
+                                <td>
+                                    <a href="/pricefuels/edit/@fuel.Id" class="btn btn-sm btn-edit">
+                                        ✏️ تعديل
+                                    </a>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-delete" @onclick="() => DeletePriceFuel(fuel.Id)">
+                                        🗑️ حذف
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<PriceFule>? PriceFuels;
+    private string searchTerm = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPriceFuels();
+    }
+
+    private async Task LoadPriceFuels()
+    {
+        PriceFuels = await PriceFuelService.GetPriceFules();
+    }
+
+    private async Task SearchPriceFuels()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            await LoadPriceFuels();
+        }
+        else
+        {
+            PriceFuels = await PriceFuelService.SearchPriceFulesAsync(searchTerm);
+        }
+    }
+
+    private async Task DeletePriceFuel(int id)
+    {
+        var confirmed = await js.InvokeAsync<bool>("confirm", "هل أنت متأكد من حذف هذا السعر؟");
+        if (confirmed)
+        {
+            var result = await PriceFuelService.DeletePriceFuleAsync(id);
+            if (result)
+            {
+                await LoadPriceFuels();
+                await js.InvokeVoidAsync("alert", "تم حذف السعر بنجاح");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "حدث خطأ أثناء حذف السعر");
+            }
+        }
+    }
+
+    @inject IJSRuntime js
+}

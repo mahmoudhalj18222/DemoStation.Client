@@ -1,0 +1,240 @@
+﻿@page "/representatives/add"
+@page "/representatives/edit/{Id:int}"
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-user-tie"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة المندوبين</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@representative" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- Representative Number -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-id-badge"></i> رقم المندوب</label>
+                        <InputText @bind-Value="representative.RepresentativeNumber" class="form-control-custom" placeholder="أدخل رقم المندوب" />
+                        <ValidationMessage For="@(() => representative.RepresentativeNumber)" />
+                    </div>
+
+                    <!-- First Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user"></i> الاسم</label>
+                        <InputText @bind-Value="representative.FirstName" class="form-control-custom" placeholder="أدخل الاسم" />
+                        <ValidationMessage For="@(() => representative.FirstName)" />
+                    </div>
+
+                    <!-- Father Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user-friends"></i> اسم الأب</label>
+                        <InputText @bind-Value="representative.FatherName" class="form-control-custom" placeholder="أدخل اسم الأب" />
+                        <ValidationMessage For="@(() => representative.FatherName)" />
+                    </div>
+
+                    <!-- Last Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user-tag"></i> الكنية</label>
+                        <InputText @bind-Value="representative.LastName" class="form-control-custom" placeholder="أدخل الكنية" />
+                        <ValidationMessage For="@(() => representative.LastName)" />
+                    </div>
+
+                    <!-- Mother Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-female"></i> اسم الأم</label>
+                        <InputText @bind-Value="representative.MotherName" class="form-control-custom" placeholder="أدخل اسم الأم" />
+                        <ValidationMessage For="@(() => representative.MotherName)" />
+                    </div>
+                </div>
+
+                @if (IsEditMode)
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-key"></i> <strong>المعرف :</strong> <span>@representative.Id</span></div>
+                    </div>
+                }
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث المندوب" : "حفظ المندوب")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected RepresentativeService RepresentativeService { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.Representative representative = new();
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل مندوب" : "إضافة مندوب جديد";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        
+        if (IsEditMode)
+        {
+            await LoadRepresentativeForEdit();
+        }
+        else
+        {
+            InitializeNewRepresentative();
+        }
+        
+        isLoading = false;
+    }
+
+    private async Task LoadRepresentativeForEdit()
+    {
+        try
+        {
+            var loadedRepresentative = await RepresentativeService.GetRepresentativeAsyncByID(Id);
+            if (loadedRepresentative != null)
+            {
+                representative = loadedRepresentative;
+            }
+            else
+            {
+                validationErrors.Add("لم يتم العثور على المندوب المطلوب");
+                Navigation.NavigateTo("/representatives");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات: {ex.Message}");
+        }
+    }
+
+    private void InitializeNewRepresentative()
+    {
+        representative = new Core.Representative
+        {
+            RepresentativeNumber = string.Empty,
+            FirstName = string.Empty,
+            FatherName = string.Empty,
+            LastName = string.Empty,
+            MotherName = string.Empty,
+            CreatedAt = DateTime.Now
+        };
+    }
+
+    private async Task HandleSubmit()
+    {
+        validationErrors.Clear();
+
+        // Manual validation
+        if (string.IsNullOrWhiteSpace(representative.RepresentativeNumber))
+        {
+            validationErrors.Add("رقم المندوب مطلوب");
+        }
+        
+        if (string.IsNullOrWhiteSpace(representative.FirstName))
+        {
+            validationErrors.Add("الاسم مطلوب");
+        }
+
+        if (string.IsNullOrWhiteSpace(representative.LastName))
+        {
+            validationErrors.Add("الكنية مطلوبة");
+        }
+
+        if (validationErrors.Any())
+        {
+            return;
+        }
+
+        isLoading = true;
+        
+        try
+        {
+            Core.Representative? savedRepresentative;
+            
+            if (IsEditMode)
+            {
+                savedRepresentative = await RepresentativeService.UpdateRepresentativeAsync(representative);
+                if (savedRepresentative != null)
+                {
+                    Navigation.NavigateTo("/representatives");
+                }
+                else
+                {
+                    validationErrors.Add("فشل تحديث المندوب. يرجى المحاولة مرة أخرى.");
+                }
+            }
+            else
+            {
+                savedRepresentative = await RepresentativeService.AddRepresentativeAsync(representative);
+                if (savedRepresentative != null)
+                {
+                    // بعد الحفظ ينتقل مباشرة لصفحة العرض
+                    Navigation.NavigateTo("/representatives");
+                }
+                else
+                {
+                    validationErrors.Add("فشل حفظ المندوب. يرجى المحاولة مرة أخرى.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/representatives");
+    }
+}

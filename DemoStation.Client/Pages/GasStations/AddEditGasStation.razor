@@ -1,0 +1,240 @@
+﻿@page "/gasstations/add"
+@page "/gasstations/edit/{Id:int}"
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-gas-pump"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة محطات الوقود</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@gasStation" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-building"></i> اسم المحطة <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="gasStation.Name" class="form-control-custom" placeholder="أدخل اسم المحطة" />
+                        <ValidationMessage For="@(() => gasStation.Name)" />
+                    </div>
+
+                    <!-- Address -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-map-marker-alt"></i> العنوان</label>
+                        <InputText @bind-Value="gasStation.Address" class="form-control-custom" placeholder="أدخل عنوان المحطة" />
+                        <ValidationMessage For="@(() => gasStation.Address)" />
+                    </div>
+
+                    <!-- Phone -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-phone"></i> رقم الهاتف</label>
+                        <InputText @bind-Value="gasStation.Phone" class="form-control-custom" placeholder="أدخل رقم الهاتف" />
+                        <ValidationMessage For="@(() => gasStation.Phone)" />
+                    </div>
+
+                    <!-- Is Active -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-toggle-on"></i> الحالة</label>
+                        <div class="checkbox-wrapper">
+                            <InputCheckbox @bind-Value="gasStation.IsActive" class="form-checkbox-custom" />
+                            <span> @(gasStation.IsActive ? "نشط" : "غير نشط")</span>
+                        </div>
+                        <ValidationMessage For="@(() => gasStation.IsActive)" />
+                    </div>
+                </div>
+
+                @if (IsEditMode)
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-key"></i> <strong>المعرف :</strong> <span>@gasStation.Id</span></div>
+                    </div>
+                }
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث المحطة" : "حفظ المحطة")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    .checkbox-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0.5rem 0;
+    }
+    
+    .form-checkbox-custom {
+        width: 20px;
+        height: 20px;
+        cursor: pointer;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected GasStationsService GasStationsService { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.GasStations gasStation = new();
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل محطة وقود" : "إضافة محطة وقود جديدة";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        
+        if (IsEditMode)
+        {
+            await LoadGasStationForEdit();
+        }
+        else
+        {
+            InitializeNewGasStation();
+        }
+        
+        isLoading = false;
+    }
+
+    private async Task LoadGasStationForEdit()
+    {
+        try
+        {
+            var stations = await GasStationsService.GetGasStations();
+            var loadedStation = stations?.FirstOrDefault(s => s.Id == Id);
+            
+            if (loadedStation != null)
+            {
+                gasStation = loadedStation;
+            }
+            else
+            {
+                validationErrors.Add("لم يتم العثور على المحطة المطلوبة");
+                Navigation.NavigateTo("/gasstations");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات: {ex.Message}");
+        }
+    }
+
+    private void InitializeNewGasStation()
+    {
+        gasStation = new Core.GasStations
+        {
+            Name = string.Empty,
+            Address = string.Empty,
+            Phone = string.Empty,
+            IsActive = true
+        };
+    }
+
+    private async Task HandleSubmit()
+    {
+        validationErrors.Clear();
+
+        // Manual validation
+        if (string.IsNullOrWhiteSpace(gasStation.Name))
+        {
+            validationErrors.Add("اسم المحطة مطلوب");
+        }
+
+        if (validationErrors.Any())
+        {
+            return;
+        }
+
+        isLoading = true;
+        
+        try
+        {
+            Core.GasStations? savedStation;
+            
+            if (IsEditMode)
+            {
+                savedStation = await GasStationsService.UpdateGasStationAsync(gasStation);
+                if (savedStation != null)
+                {
+                    Navigation.NavigateTo("/gasstations");
+                }
+                else
+                {
+                    validationErrors.Add("فشل تحديث المحطة. يرجى المحاولة مرة أخرى.");
+                }
+            }
+            else
+            {
+                savedStation = await GasStationsService.CreateGasStationAsync(gasStation);
+                if (savedStation != null)
+                {
+                    Navigation.NavigateTo("/gasstations");
+                }
+                else
+                {
+                    validationErrors.Add("فشل حفظ المحطة. يرجى المحاولة مرة أخرى.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/gasstations");
+    }
+}

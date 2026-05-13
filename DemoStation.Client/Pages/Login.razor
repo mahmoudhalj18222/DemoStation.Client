@@ -1,0 +1,84 @@
+@page "/login"
+@using DemoStation.Core
+@using DemoStation.Client.Data
+@inject DemoStation.Client.Service.AuthService AuthService
+@inject NavigationManager Navigation
+@inject CustomAuthenticationStateProvider AuthStateProvider
+
+<div class="login-container">
+    <div class="login-card">
+        <h3 class="login-title">تسجيل الدخول</h3>
+        <EditForm Model="@loginRequest" OnValidSubmit="@HandleLogin">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="form-group-custom">
+                <label for="username">اسم المستخدم:</label>
+                <InputText id="username" class="form-control" @bind-Value="loginRequest.UserName" />
+                <ValidationMessage For="@(() => loginRequest.UserName)" />
+            </div>
+
+            <div class="form-group-custom">
+                <label for="password">كلمة المرور:</label>
+                <InputText id="password" type="password" class="form-control" @bind-Value="loginRequest.Password" />
+                <ValidationMessage For="@(() => loginRequest.Password)" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger mt-3">@errorMessage</div>
+            }
+
+            <button type="submit" class="btn btn-primary btn-block mt-4" disabled="@isLoggingIn">
+                @if (isLoggingIn)
+                {
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    <span> جاري تسجيل الدخول...</span>
+                }
+                else
+                {
+                    <span>تسجيل الدخول</span>
+                }
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private LoginRequest loginRequest = new LoginRequest();
+    private bool isLoggingIn = false;
+    private string errorMessage = string.Empty;
+
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private async Task HandleLogin()
+    {
+        isLoggingIn = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var result = await AuthService.Login(loginRequest);
+
+            if (result.Successful && !string.IsNullOrEmpty(result.Token))
+            {
+                AuthStateProvider.NotifyUserAuthentication(result.Token);
+                
+                var returnUri = ReturnUrl ?? "/";
+                Navigation.NavigateTo(returnUri, true);
+            }
+            else
+            {
+                errorMessage = result.Error ?? "فشل تسجيل الدخول. يرجى التحقق من اسم المستخدم وكلمة المرور.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"حدث خطأ: {ex.Message}";
+        }
+        finally
+        {
+            isLoggingIn = false;
+        }
+    }
+}

@@ -1,0 +1,261 @@
+﻿@font-face {
+    font-family: 'MyCustomFont';
+    src: url('/fonts/MyFonts.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+}
+
+.invoice-page-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px;
+    background-color: #f4f7f9;
+    min-height: 100vh;
+    font-family: 'MyCustomFont', sans-serif;
+}
+
+/* Status Card */
+.status-card {
+    text-align: center;
+    padding: 40px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    margin-top: 50px;
+}
+
+/* Main Invoice Card (Preview) */
+.invoice-preview-card {
+    width: 148mm;
+    min-height: 210mm;
+    background: #fff;
+    padding: 15mm;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    border-radius: 8px;
+    direction: rtl;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Header Section */
+.invoice-header {
+    border-bottom: 3px double #ddd;
+    padding-bottom: 20px;
+    margin-bottom: 25px;
+}
+
+.header-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo-side {
+    flex: 1;
+    text-align: right;
+}
+
+.syria-logo {
+    width: 80px;
+    height: auto;
+}
+
+.title-side {
+    flex: 2;
+    text-align: center;
+}
+
+    .title-side h3 {
+        font-size: 1.4em;
+        margin: 0;
+        color: #1a1a1a;
+    }
+
+    .title-side p {
+        font-size: 0.9em;
+        margin: 4px 0;
+        color: #666;
+    }
+
+.doc-title {
+    font-size: 1.25em;
+    margin: 12px 0 0;
+    font-weight: 800;
+    color: #000;
+    letter-spacing: 1px;
+}
+
+/* QR Side - الزاوية اليمنى للباركود */
+.qr-side {
+    flex: 1;
+    text-align: left;
+    direction: ltr;
+}
+
+/* حاوية الباركود الصغير */
+#qrcode-small {
+    display: inline-block;
+}
+
+    #qrcode-small img,
+    #qrcode-small svg {
+        width: 70px !important;
+        height: 70px !important;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        background: white;
+    }
+
+/* Info Grid */
+.info-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.info-item {
+    flex: 1;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    border-bottom: 1px dashed #eee;
+    padding-bottom: 8px;
+    gap: 8px;
+}
+
+.label {
+    font-weight: 700;
+    color: #555;
+    font-size: 1.1em;
+    white-space: nowrap;
+}
+
+.value {
+    font-weight: 500;
+    color: #000;
+    font-size: 1.1em;
+    text-align: left;
+}
+
+/* Card Type Colors */
+.card-type-red {
+    color: #dc3545;
+    font-weight: bold;
+}
+
+.card-type-green {
+    color: #28a745;
+    font-weight: bold;
+}
+
+/* Total Banner */
+.total-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #eaf7ed;
+    padding: 20px 25px;
+    border-radius: 12px;
+    margin-top: auto;
+}
+
+.total-label {
+    font-size: 1.4em;
+    font-weight: 800;
+    color: #2d6a4f;
+}
+
+.total-value {
+    font-size: 1.8em;
+    font-weight: 900;
+    color: #2d6a4f;
+}
+
+/* Footer Section */
+.invoice-footer {
+    margin-top: 30px;
+    text-align: center;
+    border-top: 1px solid #eee;
+    padding-top: 15px;
+    font-size: 0.95em;
+    color: #777;
+}
+
+    .invoice-footer p {
+        margin: 5px 0;
+    }
+
+/* Control Panel (No Print) */
+.control-panel {
+    margin-top: 30px;
+    display: flex;
+    gap: 15px;
+}
+
+.btn-action {
+    padding: 12px 30px;
+    border: none;
+    border-radius: 50px;
+    font-size: 1.1em;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn-print {
+    background-color: #28a745;
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(40, 167, 69, 0.3);
+}
+
+    .btn-print:hover {
+        background-color: #218838;
+        transform: translateY(-2px);
+    }
+
+.btn-back {
+    background-color: #6c757d;
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(108, 117, 125, 0.3);
+}
+
+    .btn-back:hover {
+        background-color: #5a6268;
+        transform: translateY(-2px);
+    }
+
+/* Print Styles */
+@media print {
+    .no-print {
+        display: none !important;
+    }
+
+    .invoice-preview-card {
+        box-shadow: none;
+        padding: 0;
+        margin: 0;
+        width: 100%;
+    }
+
+    .qr-side {
+        display: block !important;
+    }
+
+    #qrcode-small img,
+    #qrcode-small svg {
+        border: 1px solid #ccc;
+    }
+}

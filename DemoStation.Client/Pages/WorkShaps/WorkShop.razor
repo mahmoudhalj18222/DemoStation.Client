@@ -1,0 +1,187 @@
+﻿@page "/workshops"
+@using DemoStation.Core
+@using Microsoft.AspNetCore.Authorization
+@inject Service.WorkshopService WorkshopService
+@inject NavigationManager Navigation
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>🏭 بيانات الورش</h3>
+        </div>
+
+        <div class="search-section">
+            <div class="search-input-wrapper">
+                <input type="text"
+                       class="form-control"
+                       placeholder="ابحث عن ورشة بالاسم، رقم الورشة، أو المعرف..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+            <button class="btn btn-search" @onclick="SearchWorkshops">
+                🔍 بحث
+            </button>
+            <a href="/workshops/add" class="btn btn-add">
+                ➕ إضافة ورشة جديدة
+            </a>
+        </div>
+
+        @if (Workshops == null)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (Workshops.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد بيانات لعرضها</p>
+                <small class="text-muted">ابدأ بإضافة ورشة جديدة</small>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>المعرف</th>
+                            <th>رقم الورشة</th>
+                            <th>اسم الورشة</th>
+                            <th>التصنيف</th>
+                            <th>لون البطاقة</th>
+                            <th>ملاحظات</th>
+                            <th></th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                    <tbody>
+                        @foreach (var workshop in Workshops)
+                        {
+                            <tr>
+                                <td><strong>#@workshop.Id</strong></td>
+                                <td><code>@workshop.WorkshopNumber</code></td>
+                                <td><strong>@workshop.Name</strong></td>
+                                <td>
+                                    <span class="@GetCategoryClass(workshop.Category)">
+                                        @GetCategoryText(workshop.Category)
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="@GetCardColorClass(workshop.CardColor)">
+                                        @GetCardColorText(workshop.CardColor)
+                                    </span>
+                                </td>
+                                <td>@(workshop.Notes ?? "-")</td>
+                                <td>
+                                    <a href="/workshops/edit/@workshop.Id" class="btn btn-sm btn-edit">
+                                        ✏️ تعديل
+                                    </a>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-delete" @onclick="() => DeleteWorkshop(workshop.Id)">
+                                        🗑️ حذف
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Workshop>? Workshops;
+    private string searchTerm = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWorkshops();
+    }
+
+    private async Task LoadWorkshops()
+    {
+        Workshops = await WorkshopService.GetWorkshopsAsync();
+    }
+
+    private async Task SearchWorkshops()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            await LoadWorkshops();
+        }
+        else
+        {
+            Workshops = await WorkshopService.SearchWorkshopsAsync(searchTerm);
+        }
+    }
+
+    private async Task DeleteWorkshop(int id)
+    {
+        var confirmed = await js.InvokeAsync<bool>("confirm", "هل أنت متأكد من حذف هذه الورشة؟");
+        if (confirmed)
+        {
+            var result = await WorkshopService.DeleteWorkshopAsync(id);
+            if (result)
+            {
+                await LoadWorkshops();
+                await js.InvokeVoidAsync("alert", "تم حذف الورشة بنجاح");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "حدث خطأ أثناء حذف الورشة");
+            }
+        }
+    }
+
+    private string GetCategoryClass(WorkshopCategory category)
+    {
+        return category switch
+        {
+            WorkshopCategory.Light => "badge-success",
+            WorkshopCategory.Medium => "badge-warning",
+            WorkshopCategory.Heavy => "badge-danger",
+            _ => "badge-secondary"
+        };
+    }
+
+    private string GetCategoryText(WorkshopCategory category)
+    {
+        return category switch
+        {
+            WorkshopCategory.Light => "خفيف",
+            WorkshopCategory.Medium => "وسط",
+            WorkshopCategory.Heavy => "ثقيل",
+            _ => "غير محدد"
+        };
+    }
+
+    private string GetCardColorClass(CardColor color)
+    {
+        return color switch
+        {
+            CardColor.Red => "badge-danger",
+            CardColor.Green => "badge-success",
+            _ => "badge-secondary"
+        };
+    }
+
+    private string GetCardColorText(CardColor color)
+    {
+        return color switch
+        {
+            CardColor.Red => "حمراء",
+            CardColor.Green => "خضراء",
+            _ => "غير محدد"
+        };
+    }
+
+    @inject IJSRuntime js
+}

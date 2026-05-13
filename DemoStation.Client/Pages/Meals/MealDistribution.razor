@@ -1,0 +1,235 @@
+@page "/meals"
+@using DemoStation.Core
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,UserKashef")]
+@inject Service.ManifestService ManifestService
+@inject Service.DailyWorkshopService DailyWorkshopService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>🍽️ توزيع الوجبات</h3>
+        </div>
+
+        <div class="filter-section">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>التاريخ:</label>
+                    <input type="date" class="form-control" @bind="selectedDate" />
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-filter" @onclick="LoadData">
+                        📅 عرض
+                    </button>
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-today" @onclick="LoadToday">
+                        📆 اليوم
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (WorkedWorkshops == null || WorkedWorkshops.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد ورشات عمل في هذا اليوم</p>
+                <small class="text-muted">اختر تاريخ آخر أو أضف بيانات منافيست</small>
+            </div>
+        }
+        else
+        {
+            <div class="total-count">
+                عدد الورشات: @WorkedWorkshops.Count
+            </div>
+
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>الورشة</th>
+                            <th>صباح (الحالة)</th>
+                            <th>صباح (عدد)</th>
+                            <th>صباح (باركود)</th>
+                            <th>صباح (وقت)</th>
+                            <th>إجراء صباح</th>
+                            <th>مساء (مسموح)</th>
+                            <th>مساء (الحالة)</th>
+                            <th>مساء (عدد)</th>
+                            <th>مساء (باركود)</th>
+                            <th>مساء (وقت)</th>
+                            <th>إجراء مساء</th>
+                            <th>طباعة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var workshop in WorkedWorkshops)
+                        {
+                            var daily = GetDaily(workshop.Id);
+                            <tr>
+                                <td>
+                                    <strong>@workshop.Name</strong>
+                                    <div class="text-muted" style="font-size:0.8rem">@workshop.WorkshopNumber</div>
+                                </td>
+
+                                @if (daily == null)
+                                {
+                                    <td colspan="5">
+                                        <span class="badge bg-secondary">غير مضاف</span>
+                                    </td>
+                                    <td>
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" checked="@GetEveningAllowedDraft(workshop.Id)"
+                                                   @onchange="(e) => SetEveningAllowedDraft(workshop.Id, e)" />
+                                            <label class="form-check-label">وجبة مسائية</label>
+                                        </div>
+                                    </td>
+                                    <td colspan="5">
+                                        <button class="btn btn-sm btn-edit" @onclick="() => CreateDailyIfMissing(workshop.Id)">
+                                            ➕ إضافة لليوم
+                                        </button>
+                                    </td>
+                                }
+                                else
+                                {
+                                    <td>
+                                        @if (daily.MorningMealGiven)
+                                        {
+                                            <span class="badge bg-success">تم الصرف</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">غير مصروف</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (daily.MorningMealGiven)
+                                        {
+                                            <input class="form-control" type="number" min="1" step="1" @bind="daily.MorningMealCouter" />
+                                        }
+                                        else
+                                        {
+                                            <input class="form-control" type="number" min="1" step="1" @bind="daily.MorningMealCouter" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (daily.MorningMealGiven)
+                                        {
+                                            <code>@daily.MorningBarcode</code>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">يتولد تلقائياً</span>
+                                        }
+                                    </td>
+                                    <td>@(daily.MorningMealTime?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                                    <td>
+                                        @if (daily.MorningMealGiven)
+                                        {
+                                            <button class="btn btn-sm btn-edit" @onclick="() => SaveMorningCorrection(daily.Id)">💾 حفظ</button>
+                                            <button class="btn btn-sm btn-delete" @onclick="() => CancelMorning(daily.Id)">↩️ إلغاء</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-edit" @onclick="() => GiveMorning(workshop.Id)">
+                                                ✅ صرف صباح
+                                            </button>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox"
+                                                   checked="@daily.EveningExpected"
+                                                   disabled="@daily.EveningMealGiven"
+                                                   @onchange="(e) => ToggleEveningAllowed(workshop.Id, e)" />
+                                            <label class="form-check-label">مسموح</label>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (!daily.EveningExpected)
+                                        {
+                                            <span class="badge bg-secondary">غير مستحق</span>
+                                        }
+                                        else if (daily.EveningMealGiven)
+                                        {
+                                            <span class="badge bg-success">تم الصرف</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">غير مصروف</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!daily.EveningExpected)
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                        else
+                                        {
+                                            @if (daily.EveningMealGiven)
+                                            {
+                                                <input class="form-control" type="number" min="1" step="1" @bind="daily.EveningMealCounter" />
+                                            }
+                                            else
+                                            {
+                                                <input class="form-control" type="number" min="1" step="1" @bind="daily.EveningMealCounter" />
+                                            }
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!daily.EveningExpected)
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                        else if (daily.EveningMealGiven)
+                                        {
+                                            <code>@daily.EveningBarcode</code>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">يتولد تلقائياً</span>
+                                        }
+                                    </td>
+                                    <td>@(daily.EveningMealTime?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                                    <td>
+                                        @if (!daily.EveningExpected)
+                                        {
+                                            <button class="btn btn-sm btn-pagination" disabled>⛔ غير مسموح</button>
+                                        }
+                                        else if (daily.EveningMealGiven)
+                                        {
+                                            <button class="btn btn-sm btn-edit" @onclick="() => SaveEveningCorrection(daily.Id)">💾 حفظ</button>
+                                            <button class="btn btn-sm btn-delete" @onclick="() => CancelEvening(daily.Id)">↩️ إلغاء</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-edit" @onclick="() => GiveEvening(workshop.Id)">
+                                                ✅ صرف مساء
+                                            </button>
+                                        }
+                                    </td>
+                                    <td>
+                                        <a class="btn btn-sm btn-pagination" href="@($"/meals/printer/{daily.Id}")">🖨️</a>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

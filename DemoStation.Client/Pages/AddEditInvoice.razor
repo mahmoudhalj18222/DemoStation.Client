@@ -1,0 +1,343 @@
+@page "/invoices/add"
+@page "/invoices/edit/{Id:int}"
+@attribute [Authorize(Roles = "Admin,UserFinance")]
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using Microsoft.AspNetCore.Authorization
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-file-invoice-dollar"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة فواتير المحروقات</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@invoice" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- Customer Name -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user"></i> اسم العميل</label>
+                        <InputText @bind-Value="invoice.CustomerName" class="form-control-custom" placeholder="أدخل اسم العميل" />
+                        <ValidationMessage For="@(() => invoice.CustomerName)" />
+                    </div>
+
+                    <!-- Plate Number -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-car"></i> رقم اللوحة</label>
+                        <InputText @bind-Value="invoice.number_counter" class="form-control-custom" placeholder="أدخل رقم اللوحة" />
+                        <ValidationMessage For="@(() => invoice.number_counter)" />
+                    </div>
+
+                    <!-- Fuel Type -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-gas-pump"></i> نوع الوقود</label>
+                        <InputSelect @bind-Value="selectedPriceFuelId" class="form-control-custom" @oninput="OnFuelTypeChanged">
+                            <option value="0">-- اختر نوع الوقود --</option>
+                            @foreach (var fuel in priceFuels)
+                            {
+                                <option value="@fuel.Id">@fuel.TypeFule - @fuel.PricePerLiter.ToString() $/لتر</option>
+                            }
+                        </InputSelect>
+                        @if (selectedPriceFuelId <= 0 && showValidation)
+                        {
+                            <div class="validation-error-custom">نوع الوقود مطلوب.</div>
+                        }
+                    </div>
+
+                    <!-- Fuel Liters -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-fill-drip"></i> كمية الوقود (لتر)</label>
+                        <InputNumber @bind-Value="fuelLitersInput" class="form-control-custom" placeholder="أدخل الكمية باللتر" @oninput="OnFuelLitersChanged" step="0.01" min="0.01" />
+                        @if (fuelLitersInput <= 0 && showValidation)
+                        {
+                            <div class="validation-error-custom">الكمية مطلوبة ويجب أن تكون أكبر من صفر.</div>
+                        }
+                    </div>
+
+                    <!-- Gas Station -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-charging-station"></i> المحطة</label>
+                        <InputSelect @bind-Value="invoice.StationId" class="form-control-custom">
+                            <option value="0">-- اختر المحطة --</option>
+                            @foreach (var station in gasStations)
+                            {
+                                <option value="@station.Id">@station.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => invoice.StationId)" />
+                    </div>
+
+                   
+                   
+
+                    <!-- Total Amount -->
+                    <div class="form-group-custom full-width-group">
+                        <label><i class="fas fa-money-bill-wave"></i> المبلغ الإجمالي</label>
+                        <div class="amount-display-custom">
+                            <span class="amount-value">@calculatedAmount.ToString("N2")</span>
+                            <span class="currency-symbol">دولار امريكي</span>
+                        </div>
+                        <small class="form-text text-muted">يتم حساب المبلغ تلقائياً بناءً على السعر والكمية.</small>
+                    </div>
+                </div>
+
+                @if (IsEditMode)
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-receipt"></i> <strong>رقم الفاتورة:</strong> <span>@FormatInvoiceNumber(invoice)</span></div>
+                        <div class="info-box-custom"><i class="fas fa-key"></i> <strong>الكود :</strong> <span>@invoice.UniqueCode</span></div>
+                        <div class="info-box-custom"><i class="fas fa-calendar-alt"></i> <strong>تاريخ الإنشاء:</strong> <span>@invoice.CreatedAt.ToString("yyyy-MM-dd hh:mm tt")</span></div>
+                    </div>
+                }
+                else
+                {
+                    <div class="info-display-area">
+                        <div class="info-box-custom"><i class="fas fa-receipt"></i> <strong>رقم الفاتورة:</strong> <span>سيتم توليده تلقائياً</span></div>
+                        <div class="info-box-custom new-code-box"><i class="fas fa-key"></i> <strong>الكود:</strong> <span>@generatedUniqueCode</span></div>
+                    </div>
+                }
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث الفاتورة" : "حفظ وطباعة")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected InvoicesService InvoicesService { get; set; } = default!;
+    [Inject] protected GasStationsService GasStationsService { get; set; } = default!;
+    [Inject] protected PriceFuelService PriceFuelService { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.Invoices invoice = new();
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+    private List<Core.GasStations> gasStations = new();
+    private List<PriceFule> priceFuels = new();
+    private string generatedUniqueCode = string.Empty;
+    private bool showValidation = false;
+
+    private int selectedPriceFuelId = 0;
+    private decimal fuelLitersInput = 0;
+    private decimal currentPricePerLiter = 0;
+    private decimal calculatedAmount = 0;
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل الفاتورة" : "إضافة فاتورة جديدة";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        await LoadDependencies();
+        if (IsEditMode)
+        {
+            await LoadInvoiceForEdit();
+        }
+        else
+        {
+            await InitializeNewInvoice();
+        }
+        isLoading = false;
+    }
+
+    private async Task LoadDependencies()
+    {
+        try
+        {
+            gasStations = await GasStationsService.GetGasStations() ?? new List<Core.GasStations>();
+            priceFuels = await PriceFuelService.GetPriceFules() ?? new List<PriceFule>();
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات الأساسية: {ex.Message}");
+        }
+    }
+
+    private async Task LoadInvoiceForEdit()
+    {
+        var loadedInvoice = await InvoicesService.GetInvoiceByIdAsync(Id);
+        if (loadedInvoice != null)
+        {
+            invoice = loadedInvoice;
+            selectedPriceFuelId = invoice.PriceFuelID;
+            fuelLitersInput = invoice.FuelLiters ?? 0;
+            var fuel = priceFuels.FirstOrDefault(f => f.Id == selectedPriceFuelId);
+            if (fuel != null) currentPricePerLiter = fuel.PricePerLiter;
+            CalculateAmount();
+        }
+    }
+
+    private async Task InitializeNewInvoice()
+    {
+        generatedUniqueCode = await GenerateUniqueCode();
+        selectedPriceFuelId = 1;
+        var fuel = priceFuels.FirstOrDefault(f => f.Id == selectedPriceFuelId);
+
+        if (fuel != null) currentPricePerLiter = fuel.PricePerLiter;
+        CalculateAmount();
+        invoice = new Core.Invoices
+        {
+            Status = "Used",
+            UniqueCode = generatedUniqueCode,
+            CreatedAt = DateTime.Now,
+            StationId = 10,
+            
+            
+        };
+       
+    }
+
+    private async Task HandleSubmit()
+    {
+        showValidation = true;
+        validationErrors.Clear();
+
+        // Manual validation for dropdowns
+        if (selectedPriceFuelId <= 0) validationErrors.Add("يجب اختيار نوع الوقود.");
+        if (fuelLitersInput <= 0) validationErrors.Add("يجب إدخال كمية وقود صحيحة.");
+        if (invoice.StationId <= 0) validationErrors.Add("يجب اختيار المحطة.");
+
+        if (validationErrors.Any()) return;
+
+        isLoading = true;
+        try
+        {
+            invoice.PriceFuelID = selectedPriceFuelId;
+            invoice.FuelLiters = fuelLitersInput;
+            invoice.Amount = calculatedAmount;
+
+            Core.Invoices? savedInvoice;
+            if (IsEditMode)
+            {
+                 savedInvoice = await InvoicesService.UpdateInvoiceAsync(invoice);
+            }
+            else
+            {
+                  savedInvoice = await InvoicesService.CreateInvoiceAsync(invoice);
+            }
+
+            if (savedInvoice != null)
+            {
+                // Redirect to print page after successful save
+                Navigation.NavigateTo($"/invoices/printer/{savedInvoice.Id}");
+            }
+            else
+            {
+                validationErrors.Add("فشل حفظ الفاتورة. يرجى المحاولة مرة أخرى.");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OnFuelTypeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int fuelId))
+        {
+            selectedPriceFuelId = fuelId;
+            var fuel = priceFuels.FirstOrDefault(f => f.Id == fuelId);
+            currentPricePerLiter = fuel?.PricePerLiter ?? 0;
+            CalculateAmount();
+        }
+    }
+
+    private void OnFuelLitersChanged(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), out decimal liters))
+        {
+            fuelLitersInput = liters;
+            CalculateAmount();
+        }
+    }
+
+    private void CalculateAmount()
+    {
+        calculatedAmount = fuelLitersInput * currentPricePerLiter;
+    }
+
+    private static string FormatInvoiceNumber(Core.Invoices inv)
+    {
+        var year = inv.CreatedAt.Year;
+        return $"{year}-{inv.number_invoice:D6}";
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/invoices");
+    }
+
+    private async Task<string> GenerateUniqueCode()
+    {
+        try
+        {
+            var lastInvoice = await InvoicesService.GetLastInvoicesAsync();
+            int newNumber = 1;
+            int currentYear = DateTime.Now.Year;
+
+            if (lastInvoice != null && !string.IsNullOrEmpty(lastInvoice.UniqueCode))
+            {
+                var parts = lastInvoice.UniqueCode.Split('-');
+                if (parts.Length == 3 && parts[0] == "QR" && int.TryParse(parts[1], out int year) && year == currentYear)
+                {
+                    if (int.TryParse(parts[2], out int lastNumber))
+                    {
+                        newNumber = lastNumber + 1;
+                    }
+                }
+            }
+            return $"QR-{currentYear}-{newNumber:D6}";
+        }
+        catch
+        {
+            return $"QR-{DateTime.Now.Year}-{new Random().Next(100000, 999999)}";
+        }
+    }
+}

@@ -1,0 +1,383 @@
+﻿@page "/manifests/printer/{Id:int}"
+@using DemoStation.Core
+@using System.Reflection.Metadata
+@implements IDisposable
+@inject Service.ManifestService ManifestService
+@inject Service.ItemServices ItemService
+@inject Service.RepresentativeService RepresentativeService
+@inject Service.WorkshopService WorkshopService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="invoice-page-container no-print">
+    @if (isLoading)
+    {
+        <div class="status-card">
+            <div class="spinner-border text-success" role="status"></div>
+            <p>جاري تحميل المنافيست...</p>
+        </div>
+    }
+    else if (manifest == null)
+    {
+        <div class="status-card">
+            <h4>⚠️ عذراً، لم يتم العثور على المنافيست</h4>
+            <button class="btn btn-primary mt-3" @onclick="GoToManifests">العودة للمنافيست</button>
+        </div>
+    }
+    else
+    {
+        <!-- تصميم A4/A5 للطباعة العادية -->
+        <div class="invoice-preview-card" id="manifestToPrint">
+            <div class="invoice-header">
+                <div class="header-flex">
+                    <div class="logo-side">
+                        <img src="/images/syria-logo.png" alt="Syria Logo" class="syria-logo" />
+                    </div>
+                    <div class="title-side">
+                        <h3>الجمهورية العربية السورية - جمارك</h3>
+                    </div>
+                    <div class="qr-side">
+                        <div id="qrcode-small"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="invoice-body">
+                <div class="info-grid">
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">رقم المنافيست:</span>
+                            <span class="value">#@manifest.Id</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">التاريخ:</span>
+                            <span class="value">@manifest.Ceratedate.ToString("yyyy-MM-dd")</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">نوع البطاقة:</span>
+                            <span class="value @GetCardTypeCssClass(workshopCardColor)">@GetCardTypeString(workshopCardColor)</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">رقم الإيصال:</span>
+                            <span class="value">@manifest.NumberEsail</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">رقم البيان:</span>
+                            <span class="value">@manifest.StatementNumber</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">رقم السيارة:</span>
+                            <span class="value">@manifest.CarNumber</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">نوع البضاعة:</span>
+                            <span class="value">@itemName</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">نوع البيان:</span>
+                            <span class="value">@GetStatementTypeString(manifest.StatementType)</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">المندوب:</span>
+                            <span class="value">@representativeName</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="total-banner">
+                    <span class="total-label">إجمالي السعر:</span>
+                    <span class="total-value">@manifest.Price.ToString("N0") دولار امريكي</span>
+                </div>
+            </div>
+
+            <div class="invoice-footer">
+                <p>هذا الإيصال يعتبر مستنداً رسمياً</p>
+            </div>
+        </div>
+
+        <!-- تصميم الطابعة الحرارية 70mm (مخفي) -->
+        <div id="thermalPrint" style="display: none;">
+            <div class="thermal-invoice">
+                <div style="text-align: center; padding: 5px;">
+                    <div style="font-size: 16px; font-weight: bold;">الجمهورية العربية السورية</div>
+                    <div style="font-size: 12px;">مديرية الجمارك العامة</div>
+                    <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+                    
+                    <div style="text-align: center; margin: 10px 0;">
+                        <div id="thermal-qrcode" style="display: flex; justify-content: center;"></div>
+                    </div>
+                    
+                    <div style="font-size: 11px; text-align: right; margin: 5px 0;">
+                        <div>رقم المنافيست: #@manifest.Id</div>
+                        <div>التاريخ: @manifest.Ceratedate.ToString("yyyy-MM-dd")</div>
+                        <div>نوع البطاقة: @GetCardTypeString(workshopCardColor)</div>
+                        <div>رقم الإيصال: @manifest.NumberEsail</div>
+                        <div>رقم البيان: @manifest.StatementNumber</div>
+                        <div>رقم السيارة: @manifest.CarNumber</div>
+                        <div>نوع البضاعة: @itemName</div>
+                        <div>نوع البيان: @GetStatementTypeString(manifest.StatementType)</div>
+                        <div>المندوب: @representativeName</div>
+                    </div>
+                    
+                    <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+                    
+                    <div style="font-size: 14px; font-weight: bold; margin: 5px 0;">
+                        الإجمالي: @manifest.Price.ToString("N0") دولار
+                    </div>
+                    
+                    <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+                    
+                    <div style="font-size: 10px; text-align: center;">
+                        <div>@manifest.QrCode</div>
+                        <div>هذا الإيصال يعتبر مستنداً رسمياً</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <button class="btn-action btn-print" @onclick="PrintManifest">
+                <span>🖨️ طباعة عادية (A4/A5)</span>
+            </button>
+            <button class="btn-action btn-thermal" @onclick="PrintThermal">
+                <span>🧾 طباعة حرارية 70mm</span>
+            </button>
+            <button class="btn-action btn-back" @onclick="GoToManifests">
+                <span>📋 العودة للمنافيست</span>
+            </button>
+        </div>
+    }
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs2@0.0.2/qrcode.min.js"></script>
+
+<script>
+    window.createSmallQRCode = (text) => {
+        try {
+            const container = document.getElementById('qrcode-small');
+            if (!container) {
+                console.error("Container not found");
+                return false;
+            }
+            
+            container.innerHTML = '';
+            
+            new QRCode(container, {
+                text: text,
+                width: 70,
+                height: 70,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            
+            console.log("Small QR Code created successfully");
+            return true;
+        } catch (error) {
+            console.error("Error creating QR Code:", error);
+            return false;
+        }
+    };
+    
+    window.createThermalQRCode = (text) => {
+        try {
+            const container = document.getElementById('thermal-qrcode');
+            if (!container) {
+                console.error("Thermal container not found");
+                return false;
+            }
+            
+            container.innerHTML = '';
+            
+            new QRCode(container, {
+                text: text,
+                width: 60,
+                height: 60,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            
+            console.log("Thermal QR Code created successfully");
+            return true;
+        } catch (error) {
+            console.error("Error creating thermal QR Code:", error);
+            return false;
+        }
+    };
+    
+    window.printThermalContent = () => {
+        const thermalContent = document.getElementById('thermalPrint').innerHTML;
+        const printWindow = window.open('', '_blank');
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>طباعة حرارية - منافيست #</title>
+                <style>
+                    * {
+                        margin: 0;
+                        padding: 0;
+                        box-sizing: border-box;
+                    }
+                    body {
+                        font-family: 'Courier New', monospace;
+                        width: 70mm;
+                        margin: 0 auto;
+                        padding: 2mm;
+                        background: white;
+                    }
+                    .thermal-invoice {
+                        width: 100%;
+                        direction: rtl;
+                    }
+                    @@page {
+                        size: 70mm auto;
+                        margin: 0mm;
+                    }
+                    @@media print {
+                        body {
+                            margin: 0;
+                            padding: 0;
+                        }
+                    }
+                </style>
+            </head>
+            <body>
+                ${thermalContent}
+                <script>
+                    window.onload = () => {
+                        window.print();
+                        window.onafterprint = () => window.close();
+                    };
+                <\/script>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+    };
+</script>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Manifest? manifest;
+    private string representativeName = string.Empty;
+    private string itemName = string.Empty;
+    private string workshopName = string.Empty;
+    private CardColor workshopCardColor;
+    private bool isLoading = true;
+    private bool qrCreated = false;
+    private bool thermalQrCreated = false;
+
+    protected override async Task OnInitializedAsync() => await LoadManifest();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (manifest?.QrCode != null)
+        {
+            if (!qrCreated)
+            {
+                await Task.Delay(300);
+                await JS.InvokeVoidAsync("createSmallQRCode", manifest.QrCode);
+                qrCreated = true;
+            }
+            
+            if (!thermalQrCreated)
+            {
+                await Task.Delay(400);
+                await JS.InvokeVoidAsync("createThermalQRCode", manifest.QrCode);
+                thermalQrCreated = true;
+            }
+        }
+    }
+
+    private async Task LoadManifest()
+    {
+        try
+        {
+            isLoading = true;
+            manifest = await ManifestService.GetManifestByIdAsync(Id);
+
+            if (manifest != null)
+            {
+                if (manifest.RepresentativeId > 0)
+                {
+                    var representative = await RepresentativeService.GetRepresentativeAsyncByID(manifest.RepresentativeId);
+                    representativeName = (representative?.FirstName + " " + representative?.FatherName + " " + representative?.LastName).Trim() ?? "مندوب غير معروف";
+                }
+                if (manifest.ItemId > 0)
+                {
+                    var item = await ItemService.GetItemsByIdAsync(manifest.ItemId);
+                    itemName = item?.Name ?? "بضاعة غير معروفة";
+                }
+                if (manifest.WorkshopId > 0)
+                {
+                    var workshop = await WorkshopService.GetWorkshopAsyncByID(manifest.WorkshopId);
+                    workshopName = workshop?.Name ?? "ورشة غير معروفة";
+                    workshopCardColor = workshop?.CardColor ?? default;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading manifest: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetStatementTypeString(StatementType type)
+    {
+        return type switch
+        {
+            StatementType.Import => "استيراد",
+            StatementType.Export => "تصدير",
+            _ => "غير محدد"
+        };
+    }
+
+    private string GetCardTypeString(CardColor color)
+    {
+        return color switch
+        {
+            (CardColor)1 => "حمراء",
+            (CardColor)2 => "خضراء",
+            _ => "غير محدد"
+        };
+    }
+
+    private string GetCardTypeCssClass(CardColor color)
+    {
+        return color switch
+        {
+            (CardColor)1 => "card-type-red",
+            (CardColor)2 => "card-type-green",
+            _ => ""
+        };
+    }
+
+    private void GoToManifests() => Navigation.NavigateTo("/manifests");
+
+    private async Task PrintManifest()
+    {
+        await JS.InvokeVoidAsync("printElement", "manifestToPrint");
+    }
+
+    private async Task PrintThermal()
+    {
+        await JS.InvokeVoidAsync("printThermalContent");
+    }
+
+    public void Dispose() { }
+}

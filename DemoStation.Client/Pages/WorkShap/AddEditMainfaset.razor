@@ -1,0 +1,618 @@
+﻿@page "/manifests/add"
+@page "/manifests/edit/{Id:int}"
+@using DemoStation.Core
+@using DemoStation.Client.Service
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,UserKashef")]
+
+<style>
+    .autocomplete-dropdown {
+        position: absolute;
+        z-index: 1000;
+        background-color: white;
+        border: 1px solid #ced4da;
+        border-radius: .25rem;
+        max-height: 200px;
+        overflow-y: auto;
+        width: 100%;
+    }
+
+    .autocomplete-dropdown-item {
+        padding: .5rem 1rem;
+        cursor: pointer;
+    }
+
+        .autocomplete-dropdown-item:hover {
+            background-color: #e9ecef;
+        }
+
+    .form-group-custom {
+        position: relative;
+    }
+
+    .readonly-field {
+        background-color: #e9ecef;
+        cursor: not-allowed;
+    }
+
+    /* ألوان البطاقة */
+    .card-color-badge-red {
+        background-color: #dc3545;
+        color: white;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        display: inline-block;
+    }
+
+    .card-color-badge-green {
+        background-color: #28a745;
+        color: white;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        display: inline-block;
+    }
+
+    .card-color-badge-unknown {
+        background-color: #6c757d;
+        color: white;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        display: inline-block;
+    }
+</style>
+
+<div class="add-invoice-container">
+    <div class="form-card-main">
+        <div class="card-header-custom">
+            <div class="header-icon">
+                <i class="fas fa-file-contract"></i>
+            </div>
+            <div class="header-text">
+                <h3>@formTitle</h3>
+                <p>نظام إدارة المنافيست</p>
+            </div>
+        </div>
+
+        <div class="form-body-custom">
+            <EditForm Model="@manifest" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+
+                @if (validationErrors.Any())
+                {
+                    <div class="validation-summary-custom">
+                        <div class="summary-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>يرجى تصحيح الأخطاء التالية:</strong>
+                        </div>
+                        <ul>
+                            @foreach (var error in validationErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="form-grid-custom">
+                    <!-- ========== قسم الورشة ========== -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-tools"></i> رقم الورشة</label>
+                        <InputText @bind-Value="workshopNumber" @oninput="OnWorkshopNumberChanged" class="form-control-custom" placeholder="أدخل رقم الورشة" />
+                        @if (showValidation && string.IsNullOrWhiteSpace(workshopNumber))
+                        {
+                            <div class="validation-error-custom">رقم الورشة مطلوب.</div>
+                        }
+                    </div>
+
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-building"></i> اسم الورشة</label>
+                        <input type="text" class="form-control-custom readonly-field" value="@selectedWorkshopName" readonly placeholder="اسم الورشة" />
+                    </div>
+
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-tag"></i> تصنيف الورشة</label>
+                        <input type="text" class="form-control-custom readonly-field" value="@selectedWorkshopCategory" readonly placeholder="تصنيف الورشة" />
+                    </div>
+
+                    <!-- لون البطاقة -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-id-card"></i> لون البطاقة</label>
+                        <div class="form-control-custom readonly-field" style="padding: 8px 12px; background-color: #e9ecef;">
+                            @if (!string.IsNullOrEmpty(selectedCardColor))
+                            {
+                                <span class="@GetCardColorClass(selectedCardColor)">
+                                    @selectedCardColor
+                                </span>
+                            }
+                            else
+                            {
+                                <span>سيتم تعبئته تلقائياً</span>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- ========== قسم المندوب ========== -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user-tie"></i> رقم المندوب</label>
+                        <InputText @bind-Value="representativeNumber" @oninput="OnRepresentativeNumberChanged" class="form-control-custom" placeholder="أدخل رقم المندوب" />
+                        @if (showValidation && string.IsNullOrWhiteSpace(representativeNumber))
+                        {
+                            <div class="validation-error-custom">رقم المندوب مطلوب.</div>
+                        }
+                    </div>
+
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-user"></i> اسم المندوب</label>
+                        <input type="text" class="form-control-custom readonly-field" value="@selectedRepresentativeName" readonly placeholder="اسم المندوب" />
+                    </div>
+
+                    <!-- ========== قسم البضاعة ========== -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-box"></i> رقم البطاقة</label>
+                        <InputText @bind-Value="itemCardNumber" @oninput="OnItemNumberChanged" class="form-control-custom" placeholder="أدخل رقم بطاقة البضاعة" />
+                        @if (showValidation && string.IsNullOrWhiteSpace(itemCardNumber))
+                        {
+                            <div class="validation-error-custom">رقم بطاقة البضاعة مطلوب.</div>
+                        }
+                    </div>
+
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-boxes"></i> اسم البضاعة</label>
+                        <input type="text" class="form-control-custom readonly-field" value="@selectedItemName" readonly placeholder="اسم البضاعة" />
+                    </div>
+
+                    <!-- Statement Number -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-hashtag"></i> رقم البيان</label>
+                        <InputText @bind-Value="manifest.StatementNumber" class="form-control-custom" placeholder="أدخل رقم البيان" />
+                        <ValidationMessage For="@(() => manifest.StatementNumber)" />
+                    </div>
+
+                    <!-- Car Number -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-car"></i> رقم السيارة</label>
+                        <InputText @bind-Value="manifest.CarNumber" class="form-control-custom" placeholder="أدخل رقم السيارة" />
+                        <ValidationMessage For="@(() => manifest.CarNumber)" />
+                    </div>
+
+                    <!-- Price -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-dollar-sign"></i> السعر</label>
+                        <InputNumber @bind-Value="manifest.Price" class="form-control-custom" placeholder="أدخل السعر" />
+                        <ValidationMessage For="@(() => manifest.Price)" />
+                    </div>
+
+                    <!-- Number of Esail -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-list-ol"></i> عدد Esail</label>
+                        <InputNumber @bind-Value="manifest.NumberEsail" class="form-control-custom" readonly />
+                        <ValidationMessage For="@(() => manifest.NumberEsail)" />
+                    </div>
+
+                    <!-- Statement Type -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-exchange-alt"></i> نوع البيان</label>
+                        <InputSelect @bind-Value="manifest.StatementType" class="form-control-custom">
+                            <option value="@StatementType.Import">📥 استيراد</option>
+                            <option value="@StatementType.Export">📤 تصدير</option>
+                        </InputSelect>
+                    </div>
+
+                    <!-- Status -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-check-circle"></i> الحالة</label>
+                        <InputSelect @bind-Value="manifest.StateManifest" class="form-control-custom">
+                            <option value="@StateManifest.Pending">⏳ قيد الانتظار</option>
+                            <option value="@StateManifest.Used">✅ تم الصرف</option>
+                            <option value="@StateManifest.Cancelled">❌ ملغي</option>
+                            <option value="@StateManifest.Expired">⌛ منتهي</option>
+                        </InputSelect>
+                    </div>
+
+                    <!-- Notes -->
+                    <div class="form-group-custom full-width-group">
+                        <label><i class="fas fa-sticky-note"></i> ملاحظات</label>
+                        <InputTextArea @bind-Value="manifest.Notes" class="form-control-custom" placeholder="أدخل أي ملاحظات إضافية" rows="3" />
+                        <ValidationMessage For="@(() => manifest.Notes)" />
+                    </div>
+
+                    <!-- QR البيان -->
+                    <div class="form-group-custom">
+                        <label><i class="fas fa-qrcode"></i> QR البيان <span style="color: red;">*</span></label>
+                        @if (IsEditMode)
+                        {
+                            <InputText @bind-Value="manifest.QRalbayan" class="form-control-custom readonly-field" readonly
+                                       style="background-color: #f8f9fa; color: #6c757d;" />
+                            @if (string.IsNullOrWhiteSpace(manifest.QRalbayan))
+                            {
+                                <div class="validation-error-custom">QR البيان مطلوب ولا يمكن تعديله.</div>
+                            }
+                        }
+                        else
+                        {
+                            <InputText @bind-Value="manifest.QRalbayan" class="form-control-custom"
+                                       placeholder="أدخل QR البيان (فريد، غير فارغ)" maxlength="500" />
+                            <ValidationMessage For="@(() => manifest.QRalbayan)" />
+                            @if (showValidation && string.IsNullOrWhiteSpace(manifest.QRalbayan))
+                            {
+                                <div class="validation-error-custom">QR البيان مطلوب ويجب أن يكون فريداً.</div>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="info-display-area">
+                    <div class="info-box-custom">
+                        <i class="fas fa-qrcode"></i>
+                        <strong>رمز QR:</strong>
+                        <span>@(string.IsNullOrEmpty(manifest.QrCode) ? generatedQrCode : manifest.QrCode)</span>
+                    </div>
+                    @if (IsEditMode)
+                    {
+                        <div class="info-box-custom">
+                            <i class="fas fa-calendar-alt"></i>
+                            <strong>تاريخ الإنشاء:</strong>
+                            <span>@manifest.Ceratedate.ToString("yyyy-MM-dd hh:mm tt")</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="button-group-custom">
+                    <button type="submit" class="btn-submit-custom" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span> جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-save"></i>
+                            <span> @(IsEditMode ? "تحديث المنافيست" : "حفظ وطباعة")</span>
+                        }
+                    </button>
+                    <button type="button" class="btn-cancel-custom" @onclick="Cancel">
+                        <i class="fas fa-times"></i>
+                        <span> إلغاء</span>
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] protected ManifestService ManifestService { get; set; } = default!;
+    [Inject] protected WorkshopService WorkshopService { get; set; } = default!;
+    [Inject] protected RepresentativeService RepresentativeService { get; set; } = default!;
+    [Inject] protected ItemServices ItemServices { get; set; } = default!;
+    [Inject] protected NavigationManager Navigation { get; set; } = default!;
+
+    private Core.Manifest manifest = new() { Ceratedate = DateTime.Now, StateManifest = StateManifest.Pending, StatementType = StatementType.Import };
+    private bool isLoading = false;
+    private List<string> validationErrors = new();
+    private List<Workshop> allWorkshops = new();
+    private List<Representative> allRepresentatives = new();
+    private List<Item> allItems = new();
+
+    // متغيرات خاصة بالورشة
+    private string workshopNumber = string.Empty;
+    private string selectedWorkshopName = string.Empty;
+    private string selectedWorkshopCategory = string.Empty;
+    private string selectedCardColor = string.Empty;
+
+    // متغيرات خاصة بالمندوب
+    private string representativeNumber = string.Empty;
+    private string selectedRepresentativeName = string.Empty;
+
+    // متغيرات خاصة بالبضاعة
+    private string itemCardNumber = string.Empty;
+    private string selectedItemName = string.Empty;
+
+    private string generatedQrCode = string.Empty;
+    private bool showValidation = false;
+
+    private bool IsEditMode => Id > 0;
+    private string formTitle => IsEditMode ? "تعديل المنافيست" : "إضافة منافيست جديد";
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        await LoadDependencies();
+        if (IsEditMode)
+        {
+            await LoadManifestForEdit();
+        }
+        else
+        {
+            await InitializeNewManifest();
+        }
+        isLoading = false;
+    }
+
+    private async Task LoadDependencies()
+    {
+        try
+        {
+            allWorkshops = (await WorkshopService.GetWorkshopsAsync())?.ToList() ?? new List<Workshop>();
+            allRepresentatives = (await RepresentativeService.GetRepresentativesAsync())?.ToList() ?? new List<Representative>();
+            allItems = (await ItemServices.GetItemsAsync())?.ToList() ?? new List<Item>();
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"خطأ في تحميل البيانات الأساسية: {ex.Message}");
+        }
+    }
+
+    private async Task LoadManifestForEdit()
+    {
+        var loadedManifest = await ManifestService.GetManifestByIdAsync(Id);
+        if (loadedManifest != null)
+        {
+            manifest = loadedManifest;
+
+            // تعبئة بيانات الورشة
+            var workshop = allWorkshops.FirstOrDefault(w => w.Id == manifest.WorkshopId);
+            if (workshop != null)
+            {
+                workshopNumber = workshop.WorkshopNumber;
+                selectedWorkshopName = workshop.Name;
+                selectedWorkshopCategory = GetCategoryText(workshop.Category);
+                selectedCardColor = GetCardColorText(workshop.CardColor);
+            }
+
+            // تعبئة بيانات المندوب
+            var rep = allRepresentatives.FirstOrDefault(r => r.Id == manifest.RepresentativeId);
+            if (rep != null)
+            {
+                representativeNumber = rep.RepresentativeNumber;
+                selectedRepresentativeName = $"{rep.FirstName} {rep.FatherName} {rep.LastName}";
+            }
+
+            // تعبئة بيانات البضاعة
+            var item = allItems.FirstOrDefault(i => i.Id == manifest.ItemId);
+            if (item != null)
+            {
+                itemCardNumber = item.CardNumber;
+                selectedItemName = item.Name;
+            }
+        }
+        else
+        {
+            validationErrors.Add("لم يتم العثور على المنافيست المطلوب.");
+        }
+    }
+
+    private async Task InitializeNewManifest()
+    {
+        generatedQrCode = await GenerateQrCode();
+        manifest.QrCode = generatedQrCode;
+        manifest.Ceratedate = DateTime.Now;
+        manifest.NumberEsail = await GenerateNextNumberEsail();
+    }
+
+    // دالة البحث عن الورشة بالرقم
+    private async void OnWorkshopNumberChanged(ChangeEventArgs e)
+    {
+        workshopNumber = e.Value?.ToString() ?? string.Empty;
+        
+        if (!string.IsNullOrWhiteSpace(workshopNumber))
+        {
+            var workshop = allWorkshops.FirstOrDefault(w => w.WorkshopNumber == workshopNumber);
+            
+            if (workshop != null)
+            {
+                selectedWorkshopName = workshop.Name;
+                selectedWorkshopCategory = GetCategoryText(workshop.Category);
+                selectedCardColor = GetCardColorText(workshop.CardColor);
+                manifest.WorkshopId = workshop.Id;
+            }
+            else
+            {
+                selectedWorkshopName = "⚠️ لم يتم العثور على ورشة بهذا الرقم";
+                selectedWorkshopCategory = string.Empty;
+                selectedCardColor = string.Empty;
+                manifest.WorkshopId = 0;
+            }
+        }
+        else
+        {
+            selectedWorkshopName = string.Empty;
+            selectedWorkshopCategory = string.Empty;
+            selectedCardColor = string.Empty;
+            manifest.WorkshopId = 0;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // دالة البحث عن المندوب بالرقم
+    private async void OnRepresentativeNumberChanged(ChangeEventArgs e)
+    {
+        representativeNumber = e.Value?.ToString() ?? string.Empty;
+        
+        if (!string.IsNullOrWhiteSpace(representativeNumber))
+        {
+            var rep = allRepresentatives.FirstOrDefault(r => r.RepresentativeNumber == representativeNumber);
+            
+            if (rep != null)
+            {
+                selectedRepresentativeName = $"{rep.FirstName} {rep.FatherName} {rep.LastName}";
+                manifest.RepresentativeId = rep.Id;
+            }
+            else
+            {
+                selectedRepresentativeName = "⚠️ لم يتم العثور على مندوب بهذا الرقم";
+                manifest.RepresentativeId = 0;
+            }
+        }
+        else
+        {
+            selectedRepresentativeName = string.Empty;
+            manifest.RepresentativeId = 0;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // دالة البحث عن البضاعة برقم البطاقة
+    private async void OnItemNumberChanged(ChangeEventArgs e)
+    {
+        itemCardNumber = e.Value?.ToString() ?? string.Empty;
+        
+        if (!string.IsNullOrWhiteSpace(itemCardNumber))
+        {
+            var item = allItems.FirstOrDefault(i => i.CardNumber == itemCardNumber);
+            
+            if (item != null)
+            {
+                selectedItemName = item.Name;
+                manifest.ItemId = item.Id;
+            }
+            else
+            {
+                selectedItemName = "⚠️ لم يتم العثور على بضاعة بهذا الرقم";
+                manifest.ItemId = 0;
+            }
+        }
+        else
+        {
+            selectedItemName = string.Empty;
+            manifest.ItemId = 0;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private string GetCategoryText(WorkshopCategory category)
+    {
+        return category switch
+        {
+            WorkshopCategory.Light => "خفيف",
+            WorkshopCategory.Medium => "وسط",
+            WorkshopCategory.Heavy => "ثقيل",
+            _ => "غير محدد"
+        };
+    }
+
+    private string GetCardColorText(CardColor color)
+    {
+        return color switch
+        {
+            CardColor.Red => "حمراء",
+            CardColor.Green => "خضراء",
+            _ => "غير محدد"
+        };
+    }
+
+    private string GetCardColorClass(string color)
+    {
+        return color switch
+        {
+            "حمراء" => "card-color-badge-red",
+            "خضراء" => "card-color-badge-green",
+            _ => "card-color-badge-unknown"
+        };
+    }
+
+    private async Task HandleSubmit()
+    {
+        showValidation = true;
+        validationErrors.Clear();
+
+        // التحقق من صحة المدخلات الجديدة
+        if (string.IsNullOrWhiteSpace(workshopNumber) || manifest.WorkshopId <= 0)
+            validationErrors.Add("يجب اختيار ورشة صحيحة.");
+        if (string.IsNullOrWhiteSpace(representativeNumber) || manifest.RepresentativeId <= 0)
+            validationErrors.Add("يجب اختيار مندوب صحيح.");
+        if (string.IsNullOrWhiteSpace(itemCardNumber) || manifest.ItemId <= 0)
+            validationErrors.Add("يجب اختيار بضاعة صحيحة.");
+        if (IsEditMode && string.IsNullOrWhiteSpace(manifest.QRalbayan))
+            validationErrors.Add("QR البيان مطلوب.");
+        else if (!IsEditMode && string.IsNullOrWhiteSpace(manifest.QRalbayan))
+            validationErrors.Add("QR البيان مطلوب وفريد.");
+        
+        if (validationErrors.Any()) return;
+
+        isLoading = true;
+        try
+        {
+            Core.Manifest? savedManifest;
+            if (IsEditMode)
+            {
+                manifest.Id = Id;
+                savedManifest = await ManifestService.UpdateManifestAsync(manifest);
+            }
+            else
+            {
+                savedManifest = await ManifestService.CreateManifestAsync(manifest);
+            }
+
+            if (savedManifest != null)
+            {
+                Navigation.NavigateTo($"/manifests/printer/{savedManifest.Id}");
+            }
+            else
+            {
+                validationErrors.Add("فشل حفظ المنافيست. يرجى المحاولة مرة أخرى.");
+            }
+        }
+        catch (Exception ex)
+        {
+            validationErrors.Add($"حدث خطأ غير متوقع: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/manifests");
+    }
+
+    private async Task<string> GenerateQrCode()
+    {
+        try
+        {
+            var lastManifest = await ManifestService.GetLastManifestAsync();
+            int newNumber = 1;
+            int currentYear = DateTime.Now.Year;
+
+            if (lastManifest != null && !string.IsNullOrEmpty(lastManifest.QrCode))
+            {
+                var parts = lastManifest.QrCode.Split("-");
+                if (parts.Length == 3 && parts[0] == "MN" && int.TryParse(parts[1], out int year) && year == currentYear)
+                {
+                    if (int.TryParse(parts[2], out int lastNumber))
+                    {
+                        newNumber = lastNumber + 1;
+                    }
+                }
+            }
+            return $"MN-{currentYear}-{newNumber:D6}";
+        }
+        catch
+        {
+            return $"MN-{DateTime.Now.Year}-{new Random().Next(100000, 999999)}";
+        }
+    }
+
+    private async Task<int> GenerateNextNumberEsail()
+    {
+        try
+        {
+            var lastManifest = await ManifestService.GetLastManifestAsync();
+            if (lastManifest != null)
+            {
+                return lastManifest.NumberEsail + 1;
+            }
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+    }
+}

@@ -1,0 +1,201 @@
+﻿@* Invoices.razor *@
+@page "/invoices"
+@attribute [Authorize(Roles = "Admin,UserFinance")]
+@using DemoStation.Core
+@using Microsoft.AspNetCore.Authorization
+@inject Service.InvoicesService InvoicesService
+@inject NavigationManager Navigation
+@inject Service.PriceFuelService priceFuelService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+
+
+<div class="invoices-container">
+    <div class="invoices-card">
+        <div class="card-header">
+            <h3>📄 فواتير الكازية</h3>
+        </div>
+        <div class="filter-section">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>من تاريخ:</label>
+                    <input type="date" @bind="startDate" class="form-control" />
+                </div>
+                <div class="filter-group">
+                    <label>إلى تاريخ:</label>
+                    <input type="date" @bind="endDate" class="form-control" />
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-filter" @onclick="LoadInvoicesByDate">
+                        📅 فلترة
+                    </button>
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-today" @onclick="LoadToDayInvoices">
+                        📆 بيانات اليوم
+                    </button>
+                </div>
+                <div class="filter-group">
+                    <button class="btn btn-export" @onclick="ExportToExcel">
+                        📤 تصدير إلى Excel
+                    </button>
+                </div>
+
+            </div>
+        </div>
+        <div class="search-section">
+            <div class="search-input-wrapper">
+                <input type="text"
+                       class="form-control"
+                       placeholder="ابحث عن فاتورة برقم الفاتورة، رمز العميل، أو رقم اللوحة..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+            <button class="btn btn-search" @onclick="SearchInvoices">
+                🔍 بحث
+            </button>
+            <a href="/invoices/add" class="btn btn-search">
+                ➕ إضافة فاتورة جديدة
+            </a>
+           
+        </div>
+
+        @if (Invoice == null)
+        {
+            <div class="loading-spinner">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-3 text-muted">جاري تحميل البيانات...</p>
+            </div>
+        }
+        else if (Invoice.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p class="mb-0">لا توجد بيانات لعرضها</p>
+                <small class="text-muted">ابدأ بإضافة فاتورة جديدة</small>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper table-responsive-scroll">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>رقم الفاتورة</th>
+                            <th>الرمز الفريد</th>
+                            <th>اسم العميل</th>
+                            <th>رقم اللوحة</th>
+                            <th>نوع الوقود</th>
+                            <th>الحالة</th>
+                            <th>كمية الوقود</th>
+                            <th>تاريخ الفاتورة</th>
+                            <th>المبلغ</th>
+                            <th>إجراء</th>
+                            @if (isAdmin)
+                            {
+                                <th>     </th>
+                            }
+                            <th>        </th>
+                            @if (isAdmin)
+                            {
+                                <th>      </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var invoice in PaginatedInvoices)
+                        {
+                            <tr>
+                                <td><strong>#@FormatInvoiceNumber(invoice)</strong></td>
+                                <td><code>@invoice.UniqueCode</code></td>
+                                <td>@invoice.CustomerName</td>
+                                <td>@invoice.number_counter</td>
+                                <td>
+                                    @GetFuelType(invoice.PriceFuelID)</td>
+                                <td>
+                                    <span class="badge @GetStatusClass(invoice.Status)">
+                                        @GetStatusText(invoice.Status)
+                                    </span>
+                                </td>
+                                <td>@(invoice.FuelLiters?.ToString("N2") ?? "-")</td>
+                                <td>@invoice.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                <td><strong>@invoice.Amount.ToString("N2")</strong> $</td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        
+                                        @if (!IsCancelledStatus(invoice.Status))
+                                        {
+                                            @if (isAdmin)
+                                            {
+                                                <button class="btn btn-sm btn-warning" @onclick='() => ChangeInvoiceStatus(invoice, "Cancelled")'>
+                                                    🚫 إلغاء
+                                                </button>                        
+                                            }
+                                        }
+                                    </div>
+                                </td>
+                                @if (isAdmin)
+                                {
+                                    <td>
+                                        <a href="/invoices/edit/@invoice.Id" class="btn btn-sm btn-edit">
+                                            ✏️ تعديل
+                                        </a>
+
+
+                                    </td>                    
+                                }
+                                <td>
+                                    <a href="/invoices/printer/@invoice.Id" class="btn btn-sm btn-print">
+                                        🖨️ طباعة
+                                    </a>
+                                </td>
+                                @if (isAdmin)
+                                {
+                                    <td>
+                                        <button class="btn btn-sm btn-delete" @onclick="() => DeleteInvoice(invoice.Id)">
+                                            🗑️ حذف
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <!-- Pagination -->
+            @if (TotalPages > 1)
+            {
+                <div class="pagination-section">
+                    <button class="btn-pagination" disabled="@(CurrentPage == 1)" @onclick="() => GoToPage(1)">
+                        ⏮️ الأولى
+                    </button>
+                    <button class="btn-pagination" disabled="@(CurrentPage == 1)" @onclick="() => GoToPage(CurrentPage - 1)">
+                        ▶️ السابقة
+                    </button>
+                    
+                    <span class="page-info">
+                        الصفحة @CurrentPage من @TotalPages
+                    </span>
+                    
+                    <button class="btn-pagination" disabled="@(CurrentPage == TotalPages)" @onclick="() => GoToPage(CurrentPage + 1)">
+                        التالية ◀️
+                    </button>
+                    <button class="btn-pagination" disabled="@(CurrentPage == TotalPages)" @onclick="() => GoToPage(TotalPages)">
+                        الأخيرة ⏭️
+                    </button>
+                </div>
+            }
+            
+            <div class="total-count">
+                إجمالي عدد السجلات (بدون الملغاة): @(AllInvoices?.Count ?? 0)
+                @if (CancelledCount > 0)
+                {
+                    <span class="ms-2 text-muted">| عدد الفواتير الملغاة: @CancelledCount</span>
+                }
+            </div>
+        }
+    </div>
+</div>

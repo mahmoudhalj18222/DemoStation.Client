@@ -1,0 +1,224 @@
+@page "/meals/printer/{Id:int}"
+@using DemoStation.Core
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,UserKashef")]
+@implements IDisposable
+@inject Service.DailyWorkshopService DailyWorkshopService
+@inject Service.WorkshopService WorkshopService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="invoice-page-container no-print">
+    @if (isLoading)
+    {
+        <div class="status-card">
+            <div class="spinner-border text-success" role="status"></div>
+            <p>جاري تحميل الإيصال...</p>
+        </div>
+    }
+    else if (daily == null)
+    {
+        <div class="status-card">
+            <h4>⚠️ عذراً، لم يتم العثور على الإيصال</h4>
+            <button class="btn btn-primary mt-3" @onclick="GoToMeals">العودة لتوزيع الوجبات</button>
+        </div>
+    }
+    else
+    {
+        <div class="invoice-preview-card" id="mealToPrint">
+            <div class="invoice-header">
+                <div class="header-flex">
+                    <div class="logo-side">
+                        <img src="/images/syria-logo.png" alt="Syria Logo" class="syria-logo" />
+                    </div>
+                    <div class="title-side">
+                        <h3>الجمهورية العربية السورية</h3>
+                        <p>مديرية الجمارك العامة</p>
+                        <h4 class="doc-title">إيصال وجبات</h4>
+                    </div>
+                    <div class="qr-side">
+                        <div id="qrcode-morning"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="invoice-body">
+                <div class="info-grid">
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">رقم الإيصال:</span>
+                            <span class="value">#@daily.Id</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">التاريخ:</span>
+                            <span class="value">@daily.WorkDate.ToString("yyyy-MM-dd")</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">الورشة:</span>
+                            <span class="value">@workshopName</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">رقم الورشة:</span>
+                            <span class="value">@workshopNumber</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="info-grid" style="margin-top: 10px;">
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">وجبة صباحية:</span>
+                            <span class="value">@(daily.MorningMealGiven ? "تم الصرف" : "غير مصروف")</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">عدد الوجبات:</span>
+                            <span class="value">@daily.MorningMealCouter</span>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-item">
+                            <span class="label">باركود الصباح:</span>
+                            <span class="value"><code>@(daily.MorningBarcode ?? "-")</code></span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">وقت الصرف:</span>
+                            <span class="value">@(daily.MorningMealTime?.ToString("HH:mm") ?? "-")</span>
+                        </div>
+                    </div>
+                </div>
+
+                @if (daily.EveningExpected)
+                {
+                    <div class="info-grid" style="margin-top: 10px;">
+                        <div class="info-row">
+                            <div class="info-item">
+                                <span class="label">وجبة مسائية:</span>
+                                <span class="value">@(daily.EveningMealGiven ? "تم الصرف" : "غير مصروف")</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">عدد الوجبات:</span>
+                                <span class="value">@daily.EveningMealCounter</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-item">
+                                <span class="label">باركود المساء:</span>
+                                <span class="value"><code>@(daily.EveningBarcode ?? "-")</code></span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">وقت الصرف:</span>
+                                <span class="value">@(daily.EveningMealTime?.ToString("HH:mm") ?? "-")</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-item">
+                                <span class="label">QR المساء:</span>
+                                <span class="value">
+                                    <span id="qrcode-evening"></span>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <div class="invoice-footer">
+                    <p>هذا الإيصال يعتبر مستنداً رسمياً</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <button class="btn-action btn-print" @onclick="PrintReceipt">
+                <span>🖨️ طباعة الإيصال</span>
+            </button>
+            <button class="btn-action btn-back" @onclick="GoToMeals">
+                <span>📋 العودة</span>
+            </button>
+        </div>
+    }
+</div>
+
+<script>
+    window.createMealQRCode = (elementId, text) => {
+        try {
+            const container = document.getElementById(elementId);
+            if (!container) return false;
+            container.innerHTML = '';
+            if (!text) return false;
+            new QRCode(container, {
+                text: text,
+                width: 70,
+                height: 70,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            return true;
+        } catch {
+            return false;
+        }
+    };
+</script>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private DailyWorkshop? daily;
+    private bool isLoading = true;
+    private bool qrCreated = false;
+
+    private string workshopName = "-";
+    private string workshopNumber = "-";
+
+    protected override async Task OnInitializedAsync() => await LoadReceipt();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (qrCreated || daily == null)
+            return;
+
+        await Task.Delay(250);
+
+        await JS.InvokeVoidAsync("createMealQRCode", "qrcode-morning", daily.MorningBarcode ?? string.Empty);
+
+        if (daily.EveningExpected)
+            await JS.InvokeVoidAsync("createMealQRCode", "qrcode-evening", daily.EveningBarcode ?? string.Empty);
+
+        qrCreated = true;
+    }
+
+    private async Task LoadReceipt()
+    {
+        try
+        {
+            isLoading = true;
+            daily = await DailyWorkshopService.GetDailyWorkshopByIdAsync(Id);
+            if (daily != null)
+            {
+                var workshop = await WorkshopService.GetWorkshopAsyncByID(daily.WorkshopId);
+                workshopName = workshop?.Name ?? "-";
+                workshopNumber = workshop?.WorkshopNumber ?? "-";
+            }
+        }
+        catch
+        {
+            daily = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoToMeals() => Navigation.NavigateTo("/meals");
+
+    private async Task PrintReceipt()
+    {
+        await JS.InvokeVoidAsync("printElement", "mealToPrint");
+    }
+
+    public void Dispose() { }
+}
+
